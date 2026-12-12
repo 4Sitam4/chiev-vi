@@ -1537,9 +1537,86 @@ void TestCarEditor() {
     CHECK(big && big->args.size() >= 5 && big->args[4] == 300);  // the second read has room for all 300
 }
 
+// Car editor, specialist shops: with shvi\trainer_partshops.txt the page names the car's shop kind, each part shows
+// its kinds, and "Show parts from" keeps one kind's parts, the fitted one keeping its place and fit still working.
+void TestCarEditorShops() {
+    using trainer::Trainer;
+    CHECK(Trainer::ShopKindsText(0) == "");
+    CHECK(Trainer::ShopKindsText(1ull << 10) == "Tuner");
+    CHECK(Trainer::ShopKindsText((1ull << 2) | (1ull << 10)) == "Luxury, Tuner");
+    CHECK(Trainer::ShopKindsText((1ull << 0) | (1ull << 2) | (1ull << 4) | (1ull << 10)) == "Donk, Luxury +2");
+    CHECK(Trainer::ShopKindsText(1ull << 17) == "Special");  // a bit no known shop uses
+
+    // the fake host's parts all hash 0 and its car's model key is 0x5EED
+    const auto path = (std::filesystem::temp_directory_path() / "chiev_test_partshops.txt").string();
+    if (std::FILE* f = std::fopen(path.c_str(), "w")) {
+        std::fputs("# Parts\n0x00000000 0x400\n0x12345678 0x\n# Cars\n0x0000000000005EED 0x404\n", f);
+        std::fclose(f);
+    }
+    Fixture fx;
+    fx.t.SetPartShopsFile(path);
+    std::filesystem::remove(path);
+    g_results[H("GET_VEHICLE_PED_IS_USING")] = {kVeh.lo, kVeh.hi};
+    g_results[H("GET_ENTITY_MODEL")] = {0x5EEDu};
+    g_results[H("VI_VEHICLE_MOD_LIST")] = {2};
+    fx.Frame(600);  // the player is seen in the car
+    auto editor =[&](shvi::ui::Menu& m) -> const shvi::ui::Page* {
+        fx.t.BuildMenu(m);
+        for (const auto& it : m.Root().Items())
+            if (it.label == "Vehicles")
+                for (const auto& v : it.page->Items())
+                    if (v.label == "Car editor") return v.page;
+        return nullptr;
+    };
+    shvi::ui::Menu first("VI TRAINER");
+    if (const auto* p = editor(first); p && !p->Items().empty()) p->Items()[0].onSelect();  // "Read this car again"
+
+    shvi::ui::Menu menu("VI TRAINER");
+    const shvi::ui::Page* ed = editor(menu);
+    CHECK(ed != nullptr);
+    if (!ed) return;
+    const shvi::ui::Item* specialist = nullptr;
+    const shvi::ui::Item* filter = nullptr;
+    const shvi::ui::Page* unnamed = nullptr;
+    for (const auto& it : ed->Items()) {
+        if (it.label.rfind("This car's specialist", 0) == 0) specialist = &it;
+        if (it.label == "Show parts from") filter = &it;
+        if (it.kind == shvi::ui::Item::Submenu && it.label.rfind("Categories not named yet", 0) == 0) unnamed = it.page;
+    }
+    CHECK(specialist && specialist->label == "This car's specialist: Luxury, Tuner");
+    CHECK(filter && filter->options.size() == 2);  // every shop, then the one kind its 4 parts carry
+    if (!filter || filter->options.size() != 2 || !unnamed) return;
+    CHECK(filter->options[0] == "Every shop" && filter->options[1] == "Tuner, this car's (4)");
+    const shvi::ui::Item* row = nullptr;
+    for (const auto& it : unnamed->Items())
+        if (it.kind == shvi::ui::Item::Choice) { row = &it; break; }
+    CHECK(row && row->options.size() == 3 && row->options[1] == "Part 1/2 [Tuner]");
+    if (!row) return;
+    *row->ival = 2;
+    row->onSelect();
+    CHECK(Count("_0xF8D9720AB9633C40") == 1);
+
+    // only the Tuner parts: the same two, the one fitted still chosen in its row
+    *filter->ival = 1;
+    filter->onSelect();
+    shvi::ui::Menu again("VI TRAINER");
+    const shvi::ui::Page* ed2 = editor(again);
+    const shvi::ui::Page* unnamed2 = nullptr;
+    if (ed2)
+        for (const auto& it : ed2->Items())
+            if (it.kind == shvi::ui::Item::Submenu && it.label.rfind("Categories not named yet", 0) == 0) unnamed2 = it.page;
+    CHECK(unnamed2 != nullptr);
+    if (!unnamed2) return;
+    const shvi::ui::Item* row2 = nullptr;
+    for (const auto& it : unnamed2->Items())
+        if (it.kind == shvi::ui::Item::Choice) { row2 = &it; break; }
+    CHECK(row2 && row2->options.size() == 3 && *row2->ival == 2);
+}
+
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);  // a crash still shows the tests that ran
     std::printf("> TestCarEditor\n"); TestCarEditor();
+    std::printf("> TestCarEditorShops\n"); TestCarEditorShops();
     std::printf("> TestMetaTable\n"); TestMetaTable();
     std::printf("> TestEveryNeedIsANamedNative\n"); TestEveryNeedIsANamedNative();
     std::printf("> TestNothingBoundMeansNothingCalled\n"); TestNothingBoundMeansNothingCalled();

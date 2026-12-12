@@ -509,6 +509,7 @@ void ScriptMain(void*) {
         t.SetModsFile(shviDir + "trainer_mods.txt");
         t.SetOptionsFile(shviDir + "trainer_options.txt");
         t.SetPartNamesFile(shviDir + "trainer_partnames.txt");
+        t.SetPartShopsFile(shviDir + "trainer_partshops.txt");
         g_input.SetExtraOpenKey(t.settings.menuKey);
 #if defined(_WIN32)
         keyhide::g_extraKey.store(t.settings.menuKey, std::memory_order_relaxed);

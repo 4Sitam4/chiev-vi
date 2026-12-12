@@ -1854,6 +1854,103 @@ public:
         }
         std::fclose(f);
     }
+    // Specialist mod shops. VI's mod shops each serve a kind of vehicle (donks, lowriders, off-road, tuners...) and
+    // sell parts the others do not. The game's catalog gives each part (its item flags) and each car (its vehicle
+    // info flags) a set of these kinds, one bit each. The bits were matched to the kinds by the cars that carry them
+    // and by each specialist's own build packages, which carry its bit. The car editor fits any part, whatever the
+    // shop, so this only names where a part comes from and lets the list be cut down to one kind.
+    // The flags themselves are the player's game data: shvi\trainer_partshops.txt, made on their PC, not this source.
+    struct ShopKind { int bit; const char* name; };
+    static constexpr ShopKind kShopKinds[] = {{0, "Donk"},       {2, "Luxury"},      {3, "Hot rod"},     {4, "Lowrider"},
+                                              {5, "Muscle"},     {6, "Off-road"},    {7, "Racing"},      {9, "Retro"},
+                                              {10, "Tuner"},     {11, "Car shops"},  {12, "Chopper"},    {13, "Dirt bike"},
+                                              {14, "Sports bike"}, {16, "Bike shops"}};
+    static const char* ShopKindName(int bit) {
+        for (const ShopKind& k : kShopKinds)
+            if (k.bit == bit) return k.name;
+        return "Special";  // a bit no shop above is known to use (a few off-road tyres carry one)
+    }
+    // "Tuner", "Tuner, Luxury", "Tuner, Luxury +2": at most `most` kinds by name; empty for no bit.
+    static std::string ShopKindsText(std::uint64_t flags, std::size_t most = 2) {
+        std::string out;
+        std::size_t shown = 0, more = 0;
+        for (int b = 0; b < 64; ++b) {
+            if (!((flags >> b) & 1)) continue;
+            if (shown < most) {
+                out += (shown ? ", " : "");
+                out += ShopKindName(b);
+                ++shown;
+            } else {
+                ++more;
+            }
+        }
+        if (more) out += " +" + std::to_string(more);
+        return out;
+    }
+    // "0xHASH 0xBITS" lines: under "# Parts" a part's 32-bit hash, under "# Cars" a car's 64-bit model key.
+    void SetPartShopsFile(std::string path) {
+        partShopsFile_ = std::move(path);
+        partShops_.clear();
+        carShops_.clear();
+        std::FILE* f = partShopsFile_.empty() ? nullptr : std::fopen(partShopsFile_.c_str(), "r");
+        if (!f) return;
+        char line[128];
+        bool cars = false;
+        while (std::fgets(line, sizeof(line), f)) {
+            if (line[0] == '#') {
+                if (std::strncmp(line, "# Cars", 6) == 0) cars = true;
+                if (std::strncmp(line, "# Parts", 7) == 0) cars = false;
+                continue;
+            }
+            unsigned long long h = 0, bits = 0;
+            if (std::sscanf(line, "0x%llx 0x%llx", &h, &bits) != 2 || !bits) continue;
+            if (cars) carShops_[h] = bits;
+            else if (h <= 0xFFFFFFFFull) partShops_[static_cast<std::uint32_t>(h)] = bits;
+        }
+        std::fclose(f);
+    }
+    std::uint64_t PartShops(std::uint32_t item) const {
+        auto it = partShops_.find(item);
+        return it == partShops_.end() ? 0 : it->second;
+    }
+    // The "Show parts from" filter: -1 every part, -2 the parts no specialist is tied to, else one kind's bit.
+    bool EdShows(std::uint32_t item) const {
+        const int bit = edShop_ >= 0 && edShop_ < static_cast<int>(edShopBits_.size()) ? edShopBits_[static_cast<std::size_t>(edShop_)] : -1;
+        if (bit == -1) return true;
+        const std::uint64_t f = PartShops(item);
+        return bit == -2 ? f == 0 : ((f >> bit) & 1) != 0;
+    }
+    // The filter's choices for the car just read: every kind its parts carry, with how many, the car's own first.
+    void EdShopChoices() {
+        edShop_ = 0;
+        edShopBits_.assign(1, -1);
+        edShopOpts_.assign(1, "Every shop");
+        if (partShops_.empty()) return;
+        std::map<int, std::size_t> perBit;
+        std::size_t untagged = 0;
+        for (const EdCat& e : ed_)
+            for (std::uint32_t it : e.items) {
+                const std::uint64_t f = PartShops(it);
+                if (!f) ++untagged;
+                for (int b = 0; b < 64; ++b)
+                    if ((f >> b) & 1) ++perBit[b];
+            }
+        char b[96];
+        auto add = [&](int bit, std::size_t n) {
+            std::snprintf(b, sizeof(b), "%s%s (%zu)", ShopKindName(bit), ((edCarShops_ >> bit) & 1) ? ", this car's" : "", n);
+            edShopBits_.push_back(bit);
+            edShopOpts_.emplace_back(b);
+        };
+        for (const auto& [bit, n] : perBit)
+            if ((edCarShops_ >> bit) & 1) add(bit, n);
+        for (const auto& [bit, n] : perBit)
+            if (!((edCarShops_ >> bit) & 1)) add(bit, n);
+        if (untagged) {
+            std::snprintf(b, sizeof(b), "No specialist (%zu)", untagged);
+            edShopBits_.push_back(-2);
+            edShopOpts_.emplace_back(b);
+        }
+    }
     std::string PartCategoryName(std::uint32_t h) const {
         if (auto it = userPartNames_.find(h); it != userPartNames_.end()) return it->second;
         for (const PartName& p : kPartNames)
@@ -1909,6 +2006,9 @@ public:
         std::fill(std::begin(edSel_), std::end(edSel_), 0);
         ++edGen_;
         edVeh_ = veh;
+        edCarShops_ = 0;
+        if (!carShops_.empty() && exists_("GET_ENTITY_MODEL"))
+            if (auto it = carShops_.find(ModelOf(veh)); it != carShops_.end()) edCarShops_ = it->second;
         std::int32_t total = 0;
         const auto cats = ModItems(veh, 0, &total);
         std::size_t parts = 0, named = 0;
@@ -1926,6 +2026,7 @@ public:
             named += e.name.empty() ? 0 : 1;
             ed_.push_back(std::move(e));
         }
+        EdShopChoices();
         char b[160];
         std::snprintf(b, sizeof(b), "trainer: car editor read %zu part categories (%zu named), %zu parts", ed_.size(), named, parts);
         EdLog(b);
@@ -1965,18 +2066,20 @@ public:
             Notify("Fitting parts is not available in this build.");
             return;
         }
-        const int sel = std::clamp(edSel_[i], 0, static_cast<int>(e.items.size()));
+        // the row's choices are the parts the shop filter shows (e.shown, indexes into e.items), after "Stock"
+        const int sel = std::clamp(edSel_[i], 0, static_cast<int>(e.shown.size()));
         char b[128];
         if (e.fitted >= 0 && e.fitted < static_cast<int>(e.items.size())) {
             AU::_0xBAF45734DD937C4E(edVeh_, static_cast<std::int32_t>(e.items[static_cast<std::size_t>(e.fitted)]));
             e.fitted = -1;
         }
         if (sel > 0) {
-            const std::uint32_t item = e.items[static_cast<std::size_t>(sel - 1)];
+            const int at = e.shown[static_cast<std::size_t>(sel - 1)];
+            const std::uint32_t item = e.items[static_cast<std::size_t>(at)];
             AU::_0xF8D9720AB9633C40(edVeh_, static_cast<std::int32_t>(item));
-            e.fitted = sel - 1;
+            e.fitted = at;
             std::snprintf(b, sizeof(b), "trainer: car editor 0x%08X %s: part %d of %zu (0x%08X) fitted", e.hash,
-                          e.name.empty() ? "?" : e.name.c_str(), sel, e.items.size(), item);
+                          e.name.empty() ? "?" : e.name.c_str(), at + 1, e.items.size(), item);
         } else {
             std::snprintf(b, sizeof(b), "trainer: car editor 0x%08X %s: back to stock", e.hash, e.name.empty() ? "?" : e.name.c_str());
         }
@@ -1999,6 +2102,24 @@ public:
         }
         const int gen = edGen_;
         char b[160];
+        if (!partShops_.empty()) {
+            p.Section("Mod shops");
+            const std::string kinds = ShopKindsText(edCarShops_, 3);
+            std::snprintf(b, sizeof(b), "This car's specialist: %s", kinds.empty() ? "none" : kinds.c_str());
+            p.Button(b, [] {}).Hint("The mod shop kind that serves this car in the game. Here every part fits, whatever the shop.");
+            p.Choice("Show parts from", &edShop_, edShopOpts_, [this] { OptionsChanged(); })
+                .Hint("Only the parts a kind of specialist shop sells (from shvi\\trainer_partshops.txt). Each part shows its shops.");
+        }
+        // Each row lists the parts the shop filter keeps; a part fitted here keeps its place in the row.
+        for (std::size_t i = 0; i < ed_.size(); ++i) {
+            EdCat& e = ed_[i];
+            e.shown.clear();
+            for (std::size_t k = 0; k < e.items.size(); ++k)
+                if (EdShows(e.items[k])) e.shown.push_back(static_cast<int>(k));
+            edSel_[i] = 0;
+            for (std::size_t s = 0; s < e.shown.size(); ++s)
+                if (e.shown[s] == e.fitted) edSel_[i] = static_cast<int>(s) + 1;
+        }
         // Categories without a name go on their own page, so the main one lists what can be read.
         shvi::ui::Page* unnamed = nullptr;
         std::size_t unnamedCount = 0;
@@ -2009,7 +2130,7 @@ public:
             for (std::size_t i = 0; i < ed_.size(); ++i) {
                 const EdCat& e = ed_[i];
                 if (e.group != *g) continue;
-                if (e.items.empty() || (e.items.size() < 2 && !edShowSingles_)) continue;
+                if (e.shown.empty() || (e.shown.size() < 2 && !edShowSingles_)) continue;
                 if (isUnnamed) {
                     if (!unnamed) unnamed = &menu.AddPage("Categories not named yet");
                     target = unnamed;
@@ -2019,13 +2140,16 @@ public:
                     heading = true;
                 }
                 std::vector<std::string> opts{"Stock"};
-                for (std::size_t k = 0; k < e.items.size(); ++k) {
+                for (std::size_t s = 0; s < e.shown.size(); ++s) {
+                    const std::uint32_t item = e.items[static_cast<std::size_t>(e.shown[s])];
                     // a part named in shvi\trainer_partnames.txt (same "0xHASH name" lines as the categories): name first
-                    if (auto it = userPartNames_.find(e.items[k]); it != userPartNames_.end())
-                        std::snprintf(b, sizeof(b), "%s (%zu/%zu)", it->second.c_str(), k + 1, e.items.size());
+                    if (auto it = userPartNames_.find(item); it != userPartNames_.end())
+                        std::snprintf(b, sizeof(b), "%s (%zu/%zu)", it->second.c_str(), s + 1, e.shown.size());
                     else
-                        std::snprintf(b, sizeof(b), "Part %zu/%zu", k + 1, e.items.size());
-                    opts.emplace_back(b);
+                        std::snprintf(b, sizeof(b), "Part %zu/%zu", s + 1, e.shown.size());
+                    std::string opt = b;
+                    if (const std::string shops = ShopKindsText(PartShops(item)); !shops.empty()) opt += " [" + shops + "]";
+                    opts.emplace_back(std::move(opt));
                 }
                 std::string label;
                 if (e.name.empty()) {
@@ -12543,6 +12667,7 @@ private:
         std::uint32_t hash = 0;
         std::string name, group;            // name empty: not known (shown by hash)
         std::vector<std::uint32_t> items;
+        std::vector<int> shown;             // the row's parts under the shop filter (indexes into items), set by the menu
         int fitted = -1;                    // the item this editor fitted last (index into items), -1 none
     };
     static constexpr std::size_t kEdMax = 1024;
@@ -12556,6 +12681,13 @@ private:
     bool edRefresh_ = true;                 // apply the car's variation after each change (Menyoo does after mods)
     std::string partNamesFile_;             // shvi\trainer_partnames.txt: "0xHASH name" lines, names found in game
     std::unordered_map<std::uint32_t, std::string> userPartNames_;
+    std::string partShopsFile_;             // shvi\trainer_partshops.txt: the specialist shop bits of parts and cars
+    std::unordered_map<std::uint32_t, std::uint64_t> partShops_;  // part hash -> shop kind bits (kShopKinds)
+    std::unordered_map<std::uint64_t, std::uint64_t> carShops_;   // car model key -> shop kind bits
+    std::uint64_t edCarShops_ = 0;          // the shop kinds of the car ed_ was read from
+    int edShop_ = 0;                        // "Show parts from": index into edShopBits_ / edShopOpts_
+    std::vector<int> edShopBits_{-1};       // -1 every part, -2 parts no specialist is tied to, else a kind's bit
+    std::vector<std::string> edShopOpts_{"Every shop"};
     std::vector<Ref> sirenCars_, gravityCars_;  // the cars "Siren" / "Apply vehicle gravity" changed (put back when off)
     std::vector<Ref> funFrozen_;           // what "Freeze what you shoot" froze (unfrozen when that mode is left)
     std::uint32_t funTeleportAt_ = 0;
