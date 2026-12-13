@@ -1869,21 +1869,28 @@ void TestCarEditorTools() {
     }
     CHECK(fits(0xB3) == 1 && removes(0xB2) == 1);
 
-    // saved look: the spoiler A1 and the build B3; everything stock takes both off; the look puts both back
+    // without the car's own parts (an older core): save, undo and put on refuse, and change nothing
+    const std::size_t before = g_calls.size();
     if (const auto* s = item("Save this look")) s->onSelect();
-    std::string saved;
-    if (std::FILE* f = std::fopen(looks.c_str(), "r")) {
-        char line[512] = {};
-        if (std::fgets(line, sizeof(line), f)) saved = line;
+    if (const auto* s = item("Undo every change")) s->onSelect();
+    CHECK(!std::filesystem::exists(looks));
+    CHECK(item("Saved look") == nullptr);
+    int changed = 0;
+    for (std::size_t k = before; k < g_calls.size(); ++k)
+        changed += (g_calls[k].hash == H("_0xF8D9720AB9633C40") || g_calls[k].hash == H("_0xBAF45734DD937C4E")) ? 1 : 0;
+    CHECK(changed == 0);
+    // an older look in the file is listed, but not put on
+    if (std::FILE* f = std::fopen(looks.c_str(), "w")) {
+        std::fputs("0x0000000000C0FFEE|Look 1| 0x8CB81681:0x000000A1\n", f);
         std::fclose(f);
     }
-    CHECK(saved.rfind("0x0000000000C0FFEE|Look 1| 0x8CB81681:0x000000A1 0x11111111:0x000000B3", 0) == 0);
-    if (const auto* s = item("Undo every change")) s->onSelect();
-    CHECK(removes(0xA1) == 1 && removes(0xB3) == 1);
+    fx.t.SetCarLooksFile(looks);
+    if (const auto* r = item("Read this car again")) r->onSelect();
     const shvi::ui::Item* look = item("Saved look");
-    CHECK(look && look->options.size() == 1 && look->options[0] == "Look 1 (2 parts)");
+    CHECK(look && look->options.size() == 1 && look->options[0] == "Look 1 (1 parts)");
+    const int a1 = fits(0xA1);
     if (const auto* p = item("Put it on")) p->onSelect();
-    CHECK(fits(0xA1) == 2 && fits(0xB3) == 2);
+    CHECK(fits(0xA1) == a1);
 
     // random look: never the spoiler, never a build; only B1 or B2 in the other row
     const int a = fits(0xA1) + fits(0xA2), b = fits(0xB1) + fits(0xB2), c = fits(0xB3);

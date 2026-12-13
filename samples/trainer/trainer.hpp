@@ -2124,6 +2124,13 @@ public:
         for (std::int32_t k = 0; k < n && k < 512; ++k) (*out)[buf[2 * static_cast<std::size_t>(k)]] = buf[2 * static_cast<std::size_t>(k) + 1];
         return true;
     }
+    // Undo, saved looks and putting one on need the car's own parts: without them they would leave rows empty (the
+    // game, 2026-12-13: a look kept one part and putting it on undid nothing). They refuse instead.
+    bool EdCanReadCar() {
+        if (exists_("VI_VEHICLE_ITEMS_READ")) return true;
+        Notify("Needs the newer Chiev core (shvi_core.dll): this one cannot read the car's parts.");
+        return false;
+    }
     static int IndexOf(const std::vector<std::uint32_t>& v, std::uint32_t x) {
         for (std::size_t k = 0; k < v.size(); ++k)
             if (v[k] == x) return static_cast<int>(k);
@@ -2212,7 +2219,7 @@ public:
     // Every row back as the car came when the editor read it (without the game's list of the car's parts: every part
     // this editor fitted taken off).
     void EdAllStock() {
-        if (!EdReady()) return;
+        if (!EdReady() || !EdCanReadCar()) return;
         int n = 0;
         for (std::size_t i = 0; i < ed_.size(); ++i)
             if (EdStock(i, "undo every change")) ++n;
@@ -2363,7 +2370,7 @@ public:
         if (edLookOpts_.empty()) edLookOpts_.emplace_back("(none saved for this car)");
     }
     void EdSaveLook() {
-        if (!EdReady()) return;
+        if (!EdReady() || !EdCanReadCar()) return;
         CarLook look;
         look.model = edModel_;
         std::unordered_map<std::uint32_t, std::uint32_t> on;
@@ -2400,7 +2407,7 @@ public:
     // A full look puts every row as it was saved: its part, or none. The car's parts are read first, so a part already
     // there is left alone. An older look (parts fitted here only) fits its parts and leaves the other rows.
     void EdLoadLook() {
-        if (!EdReady()) return;
+        if (!EdReady() || !EdCanReadCar()) return;
         if (edLookSel_ < 0 || edLookSel_ >= static_cast<int>(edLooks_.size())) { Notify("No saved look for this car."); return; }
         const CarLook& l = carLooks_[edLooks_[static_cast<std::size_t>(edLookSel_)]];
         std::unordered_map<std::uint32_t, std::uint32_t> want(l.parts.begin(), l.parts.end()), on;
