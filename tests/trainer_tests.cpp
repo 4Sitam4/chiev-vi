@@ -1620,6 +1620,153 @@ void TestCarEditorShops() {
 // Car editor tools on a car with two categories: the spoiler (A1, A2) and an unnamed one (B1, B2 "Red LEDs",
 // B3 "Donk Build - Elite"). Spoilers fit again, each fit logged before and after with the car's items around a
 // spoiler; red LEDs, pro builds, saved looks, everything stock and the random look go through the same fit.
+// The editor reads the car's own parts (VI_VEHICLE_ITEMS_READ): Stock puts them back, a saved look keeps the whole car
+// and putting it on undoes every change made since (the game, 2026-12-13: a look kept only the one part fitted here).
+void TestCarEditorCarParts() {
+    const auto looks = (std::filesystem::temp_directory_path() / "chiev_test_carlooks3.txt").string();
+    std::filesystem::remove(looks);
+    constexpr std::uint32_t kCol = 0xC0, kLed = 0xD0, kX = 0xE0, kZ = 0xF0, kTrackerSlot = 0x8C570222u;
+    const std::map<std::uint32_t, std::vector<std::uint32_t>> rows = {
+        {kCol, {0xC1, 0xC2, 0xC3}}, {kLed, {0xD1, 0xD2}}, {kX, {0xE1, 0xE2}}, {kZ, {0xF1, 0xF2}}};
+    std::map<std::uint32_t, std::uint32_t> car = {{kCol, 0xC2}, {kLed, 0xD1}, {kZ, 0xF9}, {kTrackerSlot, 0xBCD8A25Fu}};
+    const std::map<std::uint32_t, std::uint32_t> asItCame = car;
+    auto rowOf = [&](std::uint32_t part) -> std::uint32_t {
+        for (const auto& [c, v] : rows)
+            for (std::uint32_t x : v)
+                if (x == part) return c;
+        return part == 0xF9 ? kZ : 0;
+    };
+    Fixture fx;
+    fx.t.SetCarLooksFile(looks);
+    g_bound.insert(H("VI_VEHICLE_ITEMS_READ"));
+    g_results[H("GET_VEHICLE_PED_IS_USING")] = {kVeh.lo, kVeh.hi};
+    g_results[H("GET_ENTITY_MODEL")] = {0xBEEFu};
+    g_onCall = [&](std::uint64_t h, const std::vector<std::uint64_t>& a) {
+        if (h == H("VI_VEHICLE_MOD_LIST") && a.size() >= 5) {
+            std::vector<std::uint32_t> v;
+            if (a[2] == 0) {
+                for (const auto& [c, parts] : rows) v.push_back(c);
+            } else if (auto it = rows.find(static_cast<std::uint32_t>(a[2])); it != rows.end()) {
+                v = it->second;
+            }
+            auto* out = reinterpret_cast<std::uint32_t*>(a[3]);
+            for (std::size_t i = 0; i < v.size() && i < a[4]; ++i) out[i] = v[i];
+            g_ret[0] = v.size();
+        } else if (h == H("VI_VEHICLE_ITEMS_READ") && a.size() >= 4) {
+            auto* out = reinterpret_cast<std::uint32_t*>(a[2]);
+            std::uint64_t n = 0;
+            for (const auto& [slot, key] : car) {
+                if (n < a[3]) {
+                    out[2 * n] = slot;
+                    out[2 * n + 1] = key;
+                }
+                ++n;
+            }
+            g_ret[0] = n;
+        } else if (h == H("_0xF8D9720AB9633C40") && a.size() >= 3) {  // fit: in the place of the part there
+            const auto part = static_cast<std::uint32_t>(a[2]);
+            if (std::uint32_t c = rowOf(part)) car[c] = part;
+        } else if (h == H("_0xBAF45734DD937C4E") && a.size() >= 3) {  // remove
+            const auto part = static_cast<std::uint32_t>(a[2]);
+            if (auto it = car.find(rowOf(part)); it != car.end() && it->second == part) car.erase(it);
+        }
+    };
+    fx.Frame(600);
+    std::unique_ptr<shvi::ui::Menu> menu;
+    auto item = [&](const std::string& label) -> const shvi::ui::Item* {
+        menu = std::make_unique<shvi::ui::Menu>("VI TRAINER");
+        fx.t.BuildMenu(*menu);
+        const shvi::ui::Page* ed = nullptr;
+        for (const auto& it : menu->Root().Items())
+            if (it.label == "Vehicles")
+                for (const auto& v : it.page->Items())
+                    if (v.label == "Car editor") ed = v.page;
+        if (!ed) return nullptr;
+        for (const auto& it : ed->Items())
+            if (it.label == label) return &it;
+        for (const auto& it : ed->Items())
+            if (it.kind == shvi::ui::Item::Submenu && it.label.rfind("Categories not named yet", 0) == 0)
+                for (const auto& u : it.page->Items())
+                    if (u.label == label) return &u;
+        return nullptr;
+    };
+    auto pick = [&](const char* row, int sel) {
+        const shvi::ui::Item* r = item(row);
+        CHECK(r != nullptr);
+        if (!r) return;
+        *r->ival = sel;
+        r->onSelect();
+    };
+    auto logged = [&](const char* s) {
+        for (const auto& l : g_log)
+            if (l.find(s) != std::string::npos) return true;
+        return false;
+    };
+    auto fitsOf = [&](std::uint32_t part) {
+        int n = 0;
+        for (const auto& c : g_calls)
+            if (c.hash == H("_0xF8D9720AB9633C40") && c.args.size() >= 3 && static_cast<std::uint32_t>(c.args[2]) == part) ++n;
+        return n;
+    };
+    if (const auto* r = item("Read this car again")) r->onSelect();
+    CHECK(logged("the car has 4 parts on, 3 in the editor's categories (2 of them in their row)"));
+    // the car's own part shows as Stock
+    const shvi::ui::Item* col = item("Category 000000C0");
+    CHECK(col && *col->ival == 0);
+
+    // the whole car saved, the tracker (not an editor category) left out
+    if (const auto* s = item("Save this look")) s->onSelect();
+    std::string saved;
+    if (std::FILE* f = std::fopen(looks.c_str(), "r")) {
+        char line[512] = {};
+        if (std::fgets(line, sizeof(line), f)) saved = line;
+        std::fclose(f);
+    }
+    CHECK(saved.rfind("0x000000000000BEEF|Look 1|full| 0x000000C0:0x000000C2 0x000000D0:0x000000D1 0x000000F0:0x000000F9", 0) == 0);
+
+    // changes: another colour (the car's own is replaced, not taken off first), a new part, other lights, a part in the
+    // row whose own part the row does not offer
+    pick("Category 000000C0", 1);
+    pick("Category 000000E0", 2);
+    pick("Category 000000D0", 2);
+    pick("Category 000000F0", 1);
+    CHECK(car[kCol] == 0xC1 && car[kX] == 0xE2 && car[kLed] == 0xD2 && car[kZ] == 0xF1);
+    CHECK(Count("_0xBAF45734DD937C4E") == 0);
+
+    // putting the look on gives back the car as it was saved
+    if (const auto* p = item("Put it on")) p->onSelect();
+    CHECK(car == asItCame);
+    CHECK(logged("Look 1 put on: 3 fitted, 1 taken off, 0 already there, 0 not on this car"));
+    CHECK(item("Category 000000C0") && *item("Category 000000C0")->ival == 0);
+
+    // putting it on again changes nothing
+    const std::size_t calls = g_calls.size();
+    if (const auto* p = item("Put it on")) p->onSelect();
+    CHECK(car == asItCame);
+    CHECK(logged("Look 1 put on: 0 fitted, 0 taken off, 4 already there, 0 not on this car"));
+    int changes = 0;
+    for (std::size_t k = calls; k < g_calls.size(); ++k)
+        changes += (g_calls[k].hash == H("_0xF8D9720AB9633C40") || g_calls[k].hash == H("_0xBAF45734DD937C4E")) ? 1 : 0;
+    CHECK(changes == 0);
+
+    // undo every change: the same, from what the car had when the editor read it
+    pick("Category 000000C0", 3);
+    pick("Category 000000F0", 2);
+    pick("Category 000000E0", 1);
+    CHECK(car[kCol] == 0xC3 && car[kZ] == 0xF2 && car[kX] == 0xE1);
+    const int f9 = fitsOf(0xF9);
+    if (const auto* u = item("Undo every change")) u->onSelect();
+    CHECK(car == asItCame);
+    CHECK(fitsOf(0xF9) == f9 + 1);  // the car's own part, put back though its row does not list it
+
+    // Stock in one row: that row only
+    pick("Category 000000D0", 2);
+    pick("Category 000000C0", 1);
+    pick("Category 000000D0", 0);
+    CHECK(car[kLed] == 0xD1 && car[kCol] == 0xC1);
+    std::filesystem::remove(looks);
+}
+
 void TestCarEditorTools() {
     using trainer::Trainer;
     CHECK(Trainer::PartGroup("Leather / Mock Crocodile Leather ...") == "Interior");
@@ -1731,7 +1878,7 @@ void TestCarEditorTools() {
         std::fclose(f);
     }
     CHECK(saved.rfind("0x0000000000C0FFEE|Look 1| 0x8CB81681:0x000000A1 0x11111111:0x000000B3", 0) == 0);
-    if (const auto* s = item("Everything stock")) s->onSelect();
+    if (const auto* s = item("Undo every change")) s->onSelect();
     CHECK(removes(0xA1) == 1 && removes(0xB3) == 1);
     const shvi::ui::Item* look = item("Saved look");
     CHECK(look && look->options.size() == 1 && look->options[0] == "Look 1 (2 parts)");
@@ -1755,6 +1902,7 @@ int main() {
     std::printf("> TestCarEditor\n"); TestCarEditor();
     std::printf("> TestCarEditorShops\n"); TestCarEditorShops();
     std::printf("> TestCarEditorTools\n"); TestCarEditorTools();
+    std::printf("> TestCarEditorCarParts\n"); TestCarEditorCarParts();
     std::printf("> TestMetaTable\n"); TestMetaTable();
     std::printf("> TestEveryNeedIsANamedNative\n"); TestEveryNeedIsANamedNative();
     std::printf("> TestNothingBoundMeansNothingCalled\n"); TestNothingBoundMeansNothingCalled();

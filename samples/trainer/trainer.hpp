@@ -2069,6 +2069,7 @@ public:
         char b[160];
         std::snprintf(b, sizeof(b), "trainer: car editor read %zu part categories (%zu named), %zu parts", ed_.size(), named, parts);
         EdLog(b);
+        EdReadOriginal();
         std::string line;  // every category and its parts, to name them later
         for (const EdCat& e : ed_) {
             std::snprintf(b, sizeof(b), "trainer: car editor 0x%08X %s:", e.hash, e.name.empty() ? "?" : e.name.c_str());
@@ -2106,11 +2107,53 @@ public:
         }
         return true;
     }
-    // Row i gets part `at` (an index into its items; -1: stock). The part this editor fitted in that row before is
-    // taken off first. Each game call is logged (FitPart).
+    // The parts on the car now, category -> part (VI_VEHICLE_ITEMS_READ: the game's own list, read only). False when
+    // that list cannot be read; then the editor knows only the parts it fitted itself.
+    bool EdCarParts(std::unordered_map<std::uint32_t, std::uint32_t>* out) {
+        out->clear();
+        if (!exists_("VI_VEHICLE_ITEMS_READ")) return false;
+        std::vector<std::uint32_t> buf(2 * 512);
+        const auto n = shvi::invoke<std::int32_t>(shvi::sdk::EngineHash("VI_VEHICLE_ITEMS_READ"), edVeh_.lo, edVeh_.hi, buf.data(),
+                                                  static_cast<std::int32_t>(buf.size() / 2));
+        if (n < 0) {
+            char b[96];
+            std::snprintf(b, sizeof(b), "trainer: car editor: the car's parts could not be read (%d)", n);
+            EdLog(b);
+            return false;
+        }
+        for (std::int32_t k = 0; k < n && k < 512; ++k) (*out)[buf[2 * static_cast<std::size_t>(k)]] = buf[2 * static_cast<std::size_t>(k) + 1];
+        return true;
+    }
+    static int IndexOf(const std::vector<std::uint32_t>& v, std::uint32_t x) {
+        for (std::size_t k = 0; k < v.size(); ++k)
+            if (v[k] == x) return static_cast<int>(k);
+        return -1;
+    }
+    // Each row's part as the car came (what "Stock" puts back), read once when the editor reads the car.
+    void EdReadOriginal() {
+        std::unordered_map<std::uint32_t, std::uint32_t> on;
+        if (!EdCarParts(&on)) return;
+        std::size_t inRows = 0, offered = 0;
+        for (EdCat& e : ed_) {
+            auto it = on.find(e.hash);
+            if (it == on.end()) continue;
+            e.orig = it->second;
+            e.origAt = IndexOf(e.items, e.orig);
+            e.fitted = e.origAt;
+            ++inRows;
+            offered += e.origAt >= 0 ? 1 : 0;
+        }
+        char b[160];
+        std::snprintf(b, sizeof(b), "trainer: car editor: the car has %zu parts on, %zu in the editor's categories (%zu of them in their row)",
+                      on.size(), inRows, offered);
+        EdLog(b);
+    }
+    // Row i gets part `at` (an index into its items; -1: none). The part on the car in that row is taken off first,
+    // unless it is the car's own: fitting a part puts it in the place of the one there (the game does that itself).
+    // Each game call is logged (FitPart).
     void EdFit(std::size_t i, int at, const char* who) {
         EdCat& e = ed_[i];
-        if (e.fitted >= 0 && e.fitted < static_cast<int>(e.items.size())) {
+        if (e.fitted >= 0 && e.fitted < static_cast<int>(e.items.size()) && (at < 0 || e.fitted != e.origAt)) {
             FitPart(edVeh_, e.hash, e.items[static_cast<std::size_t>(e.fitted)], false, who);
             e.fitted = -1;
         }
@@ -2118,6 +2161,19 @@ public:
             FitPart(edVeh_, e.hash, e.items[static_cast<std::size_t>(at)], true, who);
             e.fitted = at;
         }
+    }
+    // Row i back as the car came (its part when the editor read it, or none). True when a part changed.
+    bool EdStock(std::size_t i, const char* who) {
+        EdCat& e = ed_[i];
+        if (e.origAt >= 0) {
+            if (e.fitted == e.origAt) return false;
+            EdFit(i, e.origAt, who);
+            return true;
+        }
+        if (e.fitted < 0) return false;  // nothing fitted here, or the car's own part (one the row does not offer) still on
+        EdFit(i, -1, who);
+        if (e.orig) FitPart(edVeh_, e.hash, e.orig, true, who);
+        return true;
     }
     void EdRefresh(const char* who) {
         if (edRefresh_ && exists_("VI_VEHICLE_APPLY_VARIATION")) ApplyVariationLogged(edVeh_, who);
@@ -2128,7 +2184,8 @@ public:
         // the row's choices are the parts the shop filter shows (e.shown, indexes into e.items), after "Stock"
         const int sel = std::clamp(edSel_[i], 0, static_cast<int>(e.shown.size()));
         const int at = sel > 0 ? e.shown[static_cast<std::size_t>(sel - 1)] : -1;
-        EdFit(i, at, "car editor");
+        if (at >= 0) EdFit(i, at, "car editor");
+        else EdStock(i, "car editor");
         char b[160];
         if (at >= 0)
             std::snprintf(b, sizeof(b), "trainer: car editor 0x%08X %s: part %d of %zu (0x%08X) fitted", e.hash,
@@ -2152,18 +2209,19 @@ public:
     bool IsBuild(std::uint32_t item) const { return EdPartName(item).find(" Build - ") != std::string::npos; }
 
     // ---- Quick actions
-    // Every part this editor fitted taken off (parts the car had already stay: the game does not say which they are).
+    // Every row back as the car came when the editor read it (without the game's list of the car's parts: every part
+    // this editor fitted taken off).
     void EdAllStock() {
         if (!EdReady()) return;
         int n = 0;
         for (std::size_t i = 0; i < ed_.size(); ++i)
-            if (ed_[i].fitted >= 0) { EdFit(i, -1, "everything stock"); ++n; }
+            if (EdStock(i, "undo every change")) ++n;
         edBuildSel_ = 0;
-        if (n) EdRefresh("everything stock");
+        if (n) EdRefresh("undo every change");
         OptionsChanged();
         char b[96];
-        std::snprintf(b, sizeof(b), "%d part(s) taken off.", n);
-        Notify(n ? b : "No part fitted here to take off.");
+        std::snprintf(b, sizeof(b), "%d part(s) put back as the car came.", n);
+        Notify(n ? b : "Nothing to undo: the car is as it came.");
     }
     // A random part in every row of two parts or more (under the shop filter): no builds, no wear or dirt, and no
     // spoiler (spoilers are fitted from their own row while their crash is traced).
@@ -2228,7 +2286,7 @@ public:
         const int sel = std::clamp(edBuildSel_, 0, static_cast<int>(edBuilds_.size()));
         if (sel == 0) {  // take off whichever build this editor fitted
             for (const auto& [i, k] : edBuilds_)
-                if (ed_[i].fitted == k) EdFit(i, -1, "pro build");
+                if (ed_[i].fitted == k) EdStock(i, "pro build");
         } else {
             const auto [i, k] = edBuilds_[static_cast<std::size_t>(sel - 1)];
             for (const auto& [j, m] : edBuilds_)  // a build fitted from another row comes off first
@@ -2239,10 +2297,13 @@ public:
         OptionsChanged();
     }
 
-    // ---- Saved looks: shvi\trainer_carlooks.txt, one line a look: "0xMODELKEY|name|0xCATEGORY:0xPART ...".
+    // ---- Saved looks: shvi\trainer_carlooks.txt, one line a look: "0xMODELKEY|name|[full|] 0xCATEGORY:0xPART ...".
+    // A full look is every part the car had (read from the game): putting it on also takes off what it did not have.
+    // Without "full" it holds only the parts the editor had fitted (the game's list could not be read).
     struct CarLook {
         ModelKey model = 0;
         std::string name;
+        bool full = false;
         std::vector<std::pair<std::uint32_t, std::uint32_t>> parts;  // category, part
     };
     void SetCarLooksFile(std::string path) {
@@ -2262,6 +2323,10 @@ public:
             look.model = m;
             look.name = s.substr(a + 1, b - a - 1);
             const char* p = s.c_str() + b + 1;
+            if (std::strncmp(p, "full|", 5) == 0) {
+                look.full = true;
+                p += 5;
+            }
             unsigned c = 0, it = 0;
             int used = 0;
             while (std::sscanf(p, " 0x%x:0x%x%n", &c, &it, &used) == 2) {
@@ -2277,7 +2342,7 @@ public:
         std::FILE* f = std::fopen(carLooksFile_.c_str(), "w");
         if (!f) { Notify("Could not write shvi\\trainer_carlooks.txt."); return; }
         for (const CarLook& l : carLooks_) {
-            std::fprintf(f, "0x%016llX|%s|", static_cast<unsigned long long>(l.model), l.name.c_str());
+            std::fprintf(f, "0x%016llX|%s|%s", static_cast<unsigned long long>(l.model), l.name.c_str(), l.full ? "full|" : "");
             for (const auto& [c, it] : l.parts) std::fprintf(f, " 0x%08X:0x%08X", c, it);
             std::fputc('\n', f);
         }
@@ -2301,8 +2366,15 @@ public:
         if (!EdReady()) return;
         CarLook look;
         look.model = edModel_;
-        for (const EdCat& e : ed_)
-            if (e.fitted >= 0) look.parts.push_back({e.hash, e.items[static_cast<std::size_t>(e.fitted)]});
+        std::unordered_map<std::uint32_t, std::uint32_t> on;
+        if (EdCarParts(&on)) {  // the whole car, as it is now, in the editor's categories
+            look.full = true;
+            for (const EdCat& e : ed_)
+                if (auto it = on.find(e.hash); it != on.end()) look.parts.push_back({e.hash, it->second});
+        } else {
+            for (const EdCat& e : ed_)
+                if (e.fitted >= 0 && e.fitted != e.origAt) look.parts.push_back({e.hash, e.items[static_cast<std::size_t>(e.fitted)]});
+        }
         if (look.parts.empty()) { Notify("Fit parts with this editor first: the look keeps the parts fitted here."); return; }
         int num = 0;
         for (const CarLook& l : carLooks_)
@@ -2321,32 +2393,55 @@ public:
         char b[128];
         std::snprintf(b, sizeof(b), "%s saved (%zu parts).", name.c_str(), parts);
         Notify(b);
-        std::snprintf(b, sizeof(b), "trainer: car editor: %s saved, %zu parts", name.c_str(), parts);
+        std::snprintf(b, sizeof(b), "trainer: car editor: %s saved, %zu parts%s", name.c_str(), parts,
+                      carLooks_.back().full ? " (the whole car)" : " (the parts fitted here)");
         EdLog(b);
     }
+    // A full look puts every row as it was saved: its part, or none. The car's parts are read first, so a part already
+    // there is left alone. An older look (parts fitted here only) fits its parts and leaves the other rows.
     void EdLoadLook() {
         if (!EdReady()) return;
         if (edLookSel_ < 0 || edLookSel_ >= static_cast<int>(edLooks_.size())) { Notify("No saved look for this car."); return; }
         const CarLook& l = carLooks_[edLooks_[static_cast<std::size_t>(edLookSel_)]];
-        int fitted = 0, missing = 0;
-        for (const auto& [c, it] : l.parts) {
-            bool done = false;
-            for (std::size_t i = 0; i < ed_.size() && !done; ++i) {
-                if (ed_[i].hash != c) continue;
-                for (std::size_t k = 0; k < ed_[i].items.size(); ++k)
-                    if (ed_[i].items[k] == it) {
-                        EdFit(i, static_cast<int>(k), "saved look");
-                        done = true;
-                        break;
-                    }
+        std::unordered_map<std::uint32_t, std::uint32_t> want(l.parts.begin(), l.parts.end()), on;
+        const bool read = EdCarParts(&on);
+        int fitted = 0, removed = 0, kept = 0;
+        for (std::size_t i = 0; i < ed_.size(); ++i) {
+            EdCat& e = ed_[i];
+            auto w = want.find(e.hash);
+            if (w == want.end() && !l.full) continue;
+            const std::uint32_t target = w == want.end() ? 0u : w->second;
+            std::uint32_t now = 0;  // the part on the car in this row
+            if (read) {
+                if (auto it = on.find(e.hash); it != on.end()) now = it->second;
+            } else {
+                now = e.fitted >= 0 ? e.items[static_cast<std::size_t>(e.fitted)] : e.orig;
             }
-            done ? ++fitted : ++missing;
+            if (want.count(e.hash)) want.erase(e.hash);
+            if (now == target) {
+                e.fitted = target ? IndexOf(e.items, target) : -1;
+                ++kept;
+                continue;
+            }
+            if (!target) {
+                FitPart(edVeh_, e.hash, now, false, "saved look");
+                e.fitted = -1;
+                ++removed;
+            } else {
+                FitPart(edVeh_, e.hash, target, true, "saved look");  // in the place of the part there
+                e.fitted = IndexOf(e.items, target);
+                ++fitted;
+            }
         }
-        if (fitted) EdRefresh("saved look");
+        const int missing = static_cast<int>(want.size());  // categories this car does not have
+        if (fitted || removed) EdRefresh("saved look");
         OptionsChanged();
-        char b[128];
-        if (missing) std::snprintf(b, sizeof(b), "%s: %d part(s) fitted, %d this car no longer offers.", l.name.c_str(), fitted, missing);
-        else std::snprintf(b, sizeof(b), "%s: %d part(s) fitted.", l.name.c_str(), fitted);
+        char b[160];
+        std::snprintf(b, sizeof(b), "trainer: car editor: %s put on: %d fitted, %d taken off, %d already there, %d not on this car",
+                      l.name.c_str(), fitted, removed, kept, missing);
+        EdLog(b);
+        if (missing) std::snprintf(b, sizeof(b), "%s: %d part(s) changed, %d this car no longer offers.", l.name.c_str(), fitted + removed, missing);
+        else std::snprintf(b, sizeof(b), "%s: %d part(s) changed.", l.name.c_str(), fitted + removed);
         Notify(b);
     }
     void EdDeleteLook() {
@@ -2363,7 +2458,7 @@ public:
             if (!ctx_.inVehicle) { Notify("Get in a car first."); return; }
             ScanCarEditor(ctx_.veh);
             Notify("Parts read again.");
-        }).Hint("The list is read by itself when you get in a car.");
+        }).Hint("The list is read by itself when you get in a car. Stock then means the parts the car has at that moment.");
         p.Toggle("Show categories with one part", &edShowSingles_, [this] { OptionsChanged(); })
             .Hint("Off: categories with a single part (mostly the one already on the car) are left out.");
         p.Toggle("Refresh the car after each part", &edRefresh_)
@@ -2386,7 +2481,8 @@ public:
         p.Button("Red LED headlights", [this] { EdRedLeds(); }).Hint("Fits this car's red LED headlights, if it takes them.");
         p.Button("Random look", [this] { EdRandomLook(); })
             .Hint("A random part in every category (under the shop filter). No builds, wear, dirt or spoiler.");
-        p.Button("Everything stock", [this] { EdAllStock(); }).Hint("Takes off every part fitted with this editor.");
+        p.Button("Undo every change", [this] { EdAllStock(); })
+            .Hint("Puts every part back as the car was when the editor read it (Stock in a row does it for that row).");
         if (!edBuilds_.empty()) {
             p.Section("Pro builds");
             p.Choice("Pro build", &edBuildSel_, edBuildOpts_, [this, gen] { EdBuildChanged(gen); })
@@ -2394,10 +2490,10 @@ public:
         }
         p.Section("Saved looks");
         p.Button("Save this look", [this] { EdSaveLook(); })
-            .Hint("Keeps the parts fitted with this editor, for this car model (shvi\\trainer_carlooks.txt).");
+            .Hint("Keeps every part the car has now, for this car model (shvi\\trainer_carlooks.txt).");
         if (!edLooks_.empty()) {
             p.Choice("Saved look", &edLookSel_, edLookOpts_, [] {});
-            p.Button("Put it on", [this] { EdLoadLook(); }).Hint("Fits the saved look's parts on this car.");
+            p.Button("Put it on", [this] { EdLoadLook(); }).Hint("Puts this car back as it was when the look was saved.");
             p.Button("Delete it", [this] { EdDeleteLook(); }).Hint("Removes the saved look from the file.");
         }
         // Each row lists the parts the shop filter keeps; a part fitted here keeps its place in the row.
@@ -2406,9 +2502,9 @@ public:
             e.shown.clear();
             for (std::size_t k = 0; k < e.items.size(); ++k)
                 if (EdShows(e.items[k])) e.shown.push_back(static_cast<int>(k));
-            edSel_[i] = 0;
+            edSel_[i] = 0;  // Stock: the car's own part
             for (std::size_t s = 0; s < e.shown.size(); ++s)
-                if (e.shown[s] == e.fitted) edSel_[i] = static_cast<int>(s) + 1;
+                if (e.shown[s] == e.fitted && e.fitted != e.origAt) edSel_[i] = static_cast<int>(s) + 1;
         }
         // Categories without a name go on their own page, so the main one lists what can be read.
         shvi::ui::Page* unnamed = nullptr;
@@ -12959,7 +13055,9 @@ private:
         std::string name, group;            // name empty: not known (shown by hash)
         std::vector<std::uint32_t> items;
         std::vector<int> shown;             // the row's parts under the shop filter (indexes into items), set by the menu
-        int fitted = -1;                    // the item this editor fitted last (index into items), -1 none
+        int fitted = -1;                    // the part on the car in this row (index into items), -1 none or not known
+        std::uint32_t orig = 0;             // the part the car had here when the editor read it (0: none or not known)
+        int origAt = -1;                    // orig's index into items, -1 when the row does not offer it
     };
     static constexpr std::size_t kEdMax = 1024;
     std::vector<EdCat> ed_;
