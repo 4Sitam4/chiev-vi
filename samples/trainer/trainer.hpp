@@ -2075,6 +2075,7 @@ public:
     // Reads the car the player is in while the Car editor page is open (twice a second at most), so getting in a
     // car costs nothing otherwise; the list stays for the last car after getting out.
     void StepCarEditor(std::uint32_t now) {
+        EdStepPending(now);
         if (now - edLook_ < 500) return;
         edLook_ = now;
         if (!edPage_ || !menu_ || !menu_->IsOpen() || &menu_->Current() != edPage_) return;
@@ -2175,7 +2176,37 @@ public:
     void EdRefresh(const char* who) {
         if (edRefresh_ && exists_("VI_VEHICLE_APPLY_VARIATION")) ApplyVariationLogged(edVeh_, who);
     }
-    void EdChanged(std::size_t i, int gen) {
+    // A row's Left / Right changes are spaced out. The game loads a part's models after it is fitted, and changing the same
+    // row again before that faulted it (2026-12-13 08:52: three pro builds in 0.9 s, a read of -1 in a game job). A row
+    // changed again too soon is fitted once its gap has passed, with the choice the row shows then: scrolling fast
+    // through a row fits only where it stops.
+    static constexpr int kBuildRow = -2;
+    static constexpr std::uint32_t kRowGapMs = 300, kBuildGapMs = 1200;
+    std::map<int, std::uint32_t> edLastFit_;  // row (or kBuildRow) -> when it was last fitted
+    std::map<int, int> edPending_;            // row (or kBuildRow) -> the editor generation it was asked in
+    bool EdTooSoon(int row, std::uint32_t now) const {
+        auto it = edLastFit_.find(row);
+        return it != edLastFit_.end() && now - it->second < (row == kBuildRow ? kBuildGapMs : kRowGapMs);
+    }
+    void EdApply(int row, int gen, std::uint32_t now) {
+        edPending_.erase(row);
+        edLastFit_[row] = now;
+        if (row == kBuildRow) EdApplyBuild(gen);
+        else EdApplyRow(static_cast<std::size_t>(row), gen);
+    }
+    void EdRequest(int row, int gen) {
+        const std::uint32_t now = clock_();
+        if (EdTooSoon(row, now)) { edPending_[row] = gen; return; }
+        EdApply(row, gen, now);
+    }
+    void EdStepPending(std::uint32_t now) {
+        std::vector<std::pair<int, int>> due;
+        for (const auto& [row, gen] : edPending_)
+            if (!EdTooSoon(row, now)) due.emplace_back(row, gen);
+        for (const auto& [row, gen] : due) EdApply(row, gen, now);
+    }
+    void EdChanged(std::size_t i, int gen) { EdRequest(static_cast<int>(i), gen); }
+    void EdApplyRow(std::size_t i, int gen) {
         if (gen != edGen_ || i >= ed_.size() || !EdReady()) return;
         EdCat& e = ed_[i];
         // the row's choices are the parts the shop filter shows (e.shown, indexes into e.items), after "Stock"
@@ -2278,7 +2309,8 @@ public:
         });
         for (const auto& [i, k] : edBuilds_) edBuildOpts_.push_back(EdPartName(ed_[i].items[static_cast<std::size_t>(k)]));
     }
-    void EdBuildChanged(int gen) {
+    void EdBuildChanged(int gen) { EdRequest(kBuildRow, gen); }
+    void EdApplyBuild(int gen) {
         if (gen != edGen_ || !EdReady()) return;
         const int sel = std::clamp(edBuildSel_, 0, static_cast<int>(edBuilds_.size()));
         if (sel == 0) {  // take off whichever build this editor fitted

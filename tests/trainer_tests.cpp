@@ -1512,9 +1512,11 @@ void TestCarEditor() {
     row.onSelect();
     CHECK(Count("_0xF8D9720AB9633C40") == 1 && Count("_0xBAF45734DD937C4E") == 0);
     CHECK(Count("VI_VEHICLE_APPLY_VARIATION") == 1);
+    fx.Frame(400);  // a row changed again waits its gap (300 ms)
     *row.ival = 2;
     row.onSelect();
     CHECK(Count("_0xBAF45734DD937C4E") == 1 && Count("_0xF8D9720AB9633C40") == 2);
+    fx.Frame(400);
     *row.ival = 0;
     row.onSelect();
     CHECK(Count("_0xBAF45734DD937C4E") == 2 && Count("_0xF8D9720AB9633C40") == 2);
@@ -1694,6 +1696,7 @@ void TestCarEditorCarParts() {
         const shvi::ui::Item* r = item(row);
         CHECK(r != nullptr);
         if (!r) return;
+        fx.Frame(400);  // a player's pace: a row changed again waits its gap (300 ms)
         *r->ival = sel;
         r->onSelect();
     };
@@ -1771,9 +1774,14 @@ void TestCarEditorCarParts() {
     CHECK(fitsOf(0xF9) == f9 + 1);  // the car's own part, put back though its row does not list it
 
     // Stock in one row: that row only
-    pick("Category 000000D0", 2);
     pick("Category 000000C0", 1);
-    pick("Category 000000D0", 0);
+    pick("Category 000000D0", 2);
+    if (const auto* r = item("Category 000000D0")) {  // the same row again at once: fitted once its gap has passed
+        *r->ival = 0;
+        r->onSelect();
+    }
+    CHECK(car[kLed] == 0xD2 && car[kCol] == 0xC1);
+    fx.Frame(400);
     CHECK(car[kLed] == 0xD1 && car[kCol] == 0xC1);
     std::filesystem::remove(looks);
 }
@@ -1876,6 +1884,20 @@ void TestCarEditorTools() {
         pro->onSelect();
     }
     CHECK(fits(0xB3) == 1 && removes(0xB2) == 1);
+    // pro builds are spaced 1.2 s: scrolling past one fits only where it stops
+    if (pro) {
+        *pro->ival = 0;
+        pro->onSelect();
+        *pro->ival = 1;
+        pro->onSelect();
+        *pro->ival = 0;
+        pro->onSelect();
+    }
+    CHECK(removes(0xB3) == 0);
+    fx.Frame(600);
+    CHECK(removes(0xB3) == 0);
+    fx.Frame(700);
+    CHECK(removes(0xB3) == 1 && fits(0xB3) == 1);
 
     // without the car's own parts (an older core): save, undo and put on refuse, and change nothing
     const std::size_t before = g_calls.size();
