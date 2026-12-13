@@ -731,10 +731,10 @@ TEST(ui_search_page_filters_by_typed_words) {
     CHECK(cars.Items()[0].kind == Item::Section && m.Cursor() == 1);
     m.Handle(Action::Select);
     CHECK(spawned == 2);
-    m.Handle(Action::Back);  // erases a letter, stays on the page
+    m.Type('\b');  // Backspace erases a letter, stays on the page
     CHECK(cars.Filter() == "gr" && m.Searching());
-    m.Handle(Action::Back);
-    m.Handle(Action::Back);
+    m.Handle(Action::Back);  // Back empties the whole search, stays on the page
+    CHECK(cars.Filter().empty() && m.Searching() && cars.Items().size() == 5);
     for (char c : std::string(" bravado  ban")) m.Type(c);  // leading and doubled spaces are dropped
     CHECK(cars.Filter() == "bravado ban" && cars.Items().size() == 2 && cars.Items()[1].label == "Banshee");
     for (char c : std::string("zz")) m.Type(c);
@@ -746,8 +746,10 @@ TEST(ui_search_page_filters_by_typed_words) {
         field = field || d.text == "bravado banzz_";
     }
     CHECK(noMatch && field);
-    for (int i = 0; i < 14; ++i) m.Handle(Action::Back);  // 13 letters erased, then the page is left
-    CHECK(cars.Filter().empty() && cars.Items().size() == 5 && !m.Searching());
+    m.Handle(Action::Back);  // the whole search goes at once
+    CHECK(cars.Filter().empty() && cars.Items().size() == 5 && m.Searching());
+    m.Handle(Action::Back);  // then the page is left
+    CHECK(!m.Searching());
     CHECK(ValueText(cars.Items()[1]) == "Bravado");  // a button shows its detail on the right
 }
 

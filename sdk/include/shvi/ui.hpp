@@ -809,11 +809,11 @@ public:
             return;
         }
         Frame& f = stack_.back();
-        if (a == Action::Back && f.page->IsSearchable() && !f.page->Filter().empty()) {  // Backspace erases first
+        // Back (Numpad 0, B) on a page with a typed search empties the whole search first; the next Back leaves the
+        // page. Backspace erases letter by letter (Type '\b').
+        if (a == Action::Back && f.page->IsSearchable() && !f.page->Filter().empty()) {
             auto* p = const_cast<Page*>(f.page);
-            std::string s = p->Filter();
-            s.pop_back();
-            p->SetFilter(std::move(s));
+            p->SetFilter(std::string());
             f.cursor = Settle(*p, 0, +1);
             f.top = 0;
             return;
