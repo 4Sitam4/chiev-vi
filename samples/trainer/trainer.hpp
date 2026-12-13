@@ -1741,8 +1741,8 @@ public:
     // be traced: every fit and removal in it is logged step by step (FitPart), with the car's item list before and after.
     static constexpr std::uint32_t kSpoilerCategory = 0x8CB81681u;
     // Fits (fit true) or removes one part, with a log line before and after each game call: the log is flushed line by
-    // line, so after a crash the last "begin" line without its "end" names the call that was running. In the spoiler
-    // category the car's whole item list is logged too (VI_VEHICLE_ITEMS_LOG, read only), before and after.
+    // line, so after a crash the last "begin" line without its "end" names the call that was running. (Spoilers were
+    // kept out of the editor after a crash; fitted this way they worked in game, 2026-12-13.)
     void FitPart(const Ref& veh, std::uint32_t cat, std::uint32_t item, bool fit, const char* who) {
         const bool spoiler = cat == kSpoilerCategory;
         char b[200];
@@ -1750,20 +1750,10 @@ public:
                       fit ? "fit" : "remove", item, cat, spoiler ? ", spoiler" : "", static_cast<unsigned long long>(veh.hi),
                       static_cast<unsigned long long>(veh.lo));
         EdLog(b);
-        if (spoiler && exists_("VI_VEHICLE_ITEMS_LOG")) {
-            const auto n = shvi::invoke<std::int32_t>(shvi::sdk::EngineHash("VI_VEHICLE_ITEMS_LOG"), veh.lo, veh.hi);
-            std::snprintf(b, sizeof(b), "trainer: %s: spoiler: the car's items before: %d", who, n);
-            EdLog(b);
-        }
         if (fit) AU::_0xF8D9720AB9633C40(veh, static_cast<std::int32_t>(item));
         else AU::_0xBAF45734DD937C4E(veh, static_cast<std::int32_t>(item));
         std::snprintf(b, sizeof(b), "trainer: %s: %s part 0x%08X: end", who, fit ? "fit" : "remove", item);
         EdLog(b);
-        if (spoiler && exists_("VI_VEHICLE_ITEMS_LOG")) {
-            const auto n = shvi::invoke<std::int32_t>(shvi::sdk::EngineHash("VI_VEHICLE_ITEMS_LOG"), veh.lo, veh.hi);
-            std::snprintf(b, sizeof(b), "trainer: %s: spoiler: the car's items after: %d", who, n);
-            EdLog(b);
-        }
     }
     // The car's look applied again after parts changed, logged the same way (begin / end).
     void ApplyVariationLogged(const Ref& veh, const char* who) {

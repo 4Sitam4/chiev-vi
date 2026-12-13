@@ -34,6 +34,8 @@
 //   VI_VEHICLE_ITEMS_READ(ref, u32* out, max) -> i32  the items whose slot is known, as pairs: out[2i] the slot (the
 //                                               part category's hash), out[2i+1] the item's key (the part's hash);
 //                                               at most `max` pairs written (out holds 2 * max); the pair count, or < 0
+//                                               (read in game 2026-12-13: a sports car's 183 items, every slot one of
+//                                               the car's part categories from VI_VEHICLE_MOD_LIST)
 //   VI_VEHICLE_TRACKER_COUNT(ref) -> i32        tracker items on the vehicle, or < 0
 //   VI_VEHICLE_REMOVE_TRACKERS(ref) -> i32      removes them, tells the game once; how many went, or < 0
 //   VI_VEHICLE_GET_PAINT(ref, which) -> i64     colour `which` (0 primary, 1 secondary) as 0xRRGGBB, or < 0

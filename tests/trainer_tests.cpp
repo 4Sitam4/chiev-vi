@@ -1789,7 +1789,6 @@ void TestCarEditorTools() {
     fx.t.SetPartNamesFile(names);
     fx.t.SetCarLooksFile(looks);
     std::filesystem::remove(names);
-    g_bound.insert(H("VI_VEHICLE_ITEMS_LOG"));
     g_results[H("GET_VEHICLE_PED_IS_USING")] = {kVeh.lo, kVeh.hi};
     g_results[H("GET_ENTITY_MODEL")] = {0xC0FFEEu};
     g_onCall = [&](std::uint64_t h, const std::vector<std::uint64_t>& a) {
@@ -1845,16 +1844,14 @@ void TestCarEditorTools() {
     };
     if (const auto* r = item("Read this car again")) r->onSelect();
 
-    // the spoiler row fits, logged begin / end, the car's items listed before and after
+    // the spoiler row fits, logged begin / end
     const shvi::ui::Item* spoiler = item("Spoiler");
     CHECK(spoiler && spoiler->options.size() == 3);
     if (!spoiler) return;
     *spoiler->ival = 1;
     spoiler->onSelect();
     CHECK(fits(0xA1) == 1);
-    CHECK(Count("VI_VEHICLE_ITEMS_LOG") == 2);
     CHECK(logged("fit part 0x000000A1 (category 0x8CB81681, spoiler)") && logged("fit part 0x000000A1: end"));
-    CHECK(logged("spoiler: the car's items before") && logged("spoiler: the car's items after"));
     CHECK(logged("refresh the car: begin") && logged("refresh the car: end"));
 
     // red LEDs, by name
