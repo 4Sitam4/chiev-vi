@@ -685,6 +685,19 @@ inline std::string ValueText(const Item& i, bool selected = false) {
     return selected ? "<  " + v + "  >" : v;
 }
 
+// The key names the menu shows in its hints and in the glass style's key bar: English, translated when drawn (Tr).
+// The defaults name Enter, Backspace and the arrows; a plugin whose menu runs on other keys sets its own.
+struct KeyNames {
+    std::string toggle = "Enter  switch on / off";
+    std::string change = "Left / Right  change";
+    std::string open = "Enter  open      Backspace  back";
+    std::string run = "Enter  run";
+    std::string rail = "Up / Down  choose      Enter  open";
+    std::string barSelect = "A / Enter  Select";
+    std::string barBack = "B / Backspace  Back";
+    std::string barChange = "\xE2\x97\x80 \xE2\x96\xB6  Change";
+};
+
 class Menu {
 public:
     explicit Menu(std::string title) {
@@ -786,6 +799,9 @@ public:
     void SetDock(bool on) { dock_ = on; }
     // Tabs: TabPrev / TabNext jump between the sections of the page (the dock's tabs).
     void SetTabs(bool on) { tabs_ = on; }
+    // The keys named in the hints and the key bar (KeyNames).
+    void SetKeyNames(KeyNames k) { keys_ = std::move(k); }
+    const KeyNames& Keys() const { return keys_; }
     bool Dock() const { return dock_; }
     bool OnRail() const { return dock_ && open_ && stack_.size() == 1; }
     void Handle(Action a) {
@@ -1635,10 +1651,10 @@ public:
             hint = it.hint;
             if (hint.empty()) {
                 switch (it.kind) {
-                case Item::Toggle: hint = Tr("Enter  switch on / off"); break;
-                case Item::Int: case Item::Float: case Item::Choice: hint = Tr("Left / Right  change"); break;
-                case Item::Submenu: hint = Tr("Enter  open      Backspace  back"); break;
-                case Item::Button: hint = Tr("Enter  run"); break;
+                case Item::Toggle: hint = Tr(keys_.toggle); break;
+                case Item::Int: case Item::Float: case Item::Choice: hint = Tr(keys_.change); break;
+                case Item::Submenu: hint = Tr(keys_.open); break;
+                case Item::Button: hint = Tr(keys_.run); break;
                 default: break;
                 }
             }
@@ -1929,16 +1945,16 @@ public:
         box(x + st.padX, fy, w - 2 * st.padX, 0.0012f, Color{255, 255, 255, 0}, Color{255, 255, 255, 50}, rect::Horizontal);
         std::string hint;
         if (onRail) {
-            hint = Tr("Up / Down  choose      Enter  open");
+            hint = Tr(keys_.rail);
         } else if (cur >= 0 && cur < n) {
             const Item& it = items[static_cast<std::size_t>(cur)];
             hint = it.hint;
             if (hint.empty()) {
                 switch (it.kind) {
-                case Item::Toggle: hint = Tr("Enter  switch on / off"); break;
-                case Item::Int: case Item::Float: case Item::Choice: hint = Tr("Left / Right  change"); break;
-                case Item::Submenu: hint = Tr("Enter  open      Backspace  back"); break;
-                case Item::Button: hint = Tr("Enter  run"); break;
+                case Item::Toggle: hint = Tr(keys_.toggle); break;
+                case Item::Int: case Item::Float: case Item::Choice: hint = Tr(keys_.change); break;
+                case Item::Submenu: hint = Tr(keys_.open); break;
+                case Item::Button: hint = Tr(keys_.run); break;
                 default: break;
                 }
             }
@@ -1951,7 +1967,7 @@ public:
         if (st.buttonBar) {  // the keys, like the game's own menus
             const float by = fy + st.footerHeight;
             box(x, by, w, st.barHeight, Color{0, 0, 0, 60}, Color{0, 0, 0, 90}, rect::Vertical | rect::Bottom, r);
-            const std::string keys = Tr("A / Enter  Select") + "      " + Tr("B / Backspace  Back") + "      " + Tr("\xE2\x97\x80 \xE2\x96\xB6  Change");
+            const std::string keys = Tr(keys_.barSelect) + "      " + Tr(keys_.barBack) + "      " + Tr(keys_.barChange);
             const float ks = st.hintScale * 0.92f;
             text(FitText(keys, w - 2 * st.padX, ks, st.boldFont, st), x + w * 0.5f, mid(by, st.barHeight, ks), ks, st.boldFont,
                  Color{255, 255, 255, 200}, Align::Center);
@@ -2052,6 +2068,7 @@ private:
     std::vector<std::unique_ptr<Page>> pages_;
     std::vector<Frame> stack_;
     bool open_ = false, dock_ = false, tabs_ = false;
+    KeyNames keys_;
 };
 
 // Virtual-key codes (winuser.h values; spelled out so this header needs no <windows.h>).

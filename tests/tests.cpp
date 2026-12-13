@@ -908,6 +908,29 @@ TEST(ui_search_shows_typed_letters_and_backspace_erases) {
     CHECK(q.PopChar() == 0);
 }
 
+TEST(ui_key_bar_and_hints_name_the_menus_own_keys) {
+    using namespace shvi::ui;
+    Menu m("TRAINER");
+    Page& sub = m.AddPage("Sub");
+    m.Root().Submenu("Sub", sub);
+    sub.Button("x", nullptr);
+    m.SetOpen(true);
+    auto has = [&](const std::string& s) {
+        for (const DrawCmd& d : m.Layout(ViceGlassStyle("T")))
+            if (d.text.find(s) != std::string::npos) return true;
+        return false;
+    };
+    CHECK(has("A / Enter  Select") && has("Enter  open"));  // the defaults
+    KeyNames k;
+    k.open = "Num 5  open      Num 0  back";
+    k.barSelect = "A / Num 5  Select";
+    k.barBack = "B / Num 0  Back";
+    k.barChange = "D-pad / Num 4 6  Change";
+    m.SetKeyNames(k);
+    CHECK(has("A / Num 5  Select") && has("B / Num 0  Back") && has("D-pad / Num 4 6  Change") && has("Num 5  open"));
+    CHECK(!has("Backspace") && !has("Enter"));
+}
+
 TEST(ui_numpad_moves_on_a_search_page) {
     using namespace shvi::ui;
     InputQueue q;
