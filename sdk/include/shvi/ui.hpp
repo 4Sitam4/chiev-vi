@@ -2221,6 +2221,15 @@ public:
             q->openLastDown_.store(now, std::memory_order_relaxed);
             if (was && now - last < 500) return;
         }
+        // Select and Back count once per press too: a held Numpad 5 ran a button again at every Windows repeat (one
+        // press saved four car looks, 2026-12-13). The moving keys keep their repeat, to scroll.
+        if (const Action once = q->map_.Map(key); (once == Action::Select || once == Action::Back) && key < 256) {
+            const long long now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+            const bool was = q->onceHeld_[key].exchange(isDown != 0, std::memory_order_relaxed);
+            if (!isDown) return;
+            const long long last = q->onceLastDown_[key].exchange(now, std::memory_order_relaxed);
+            if (was && now - last < 500) return;  // a repeat (a key-up lost in the background frees it after 0.5 s)
+        }
         if (!isDown) return;
         // letters, top-row digits and space also go to the typed-text queue (Menu::Type)
         char ch = 0;
@@ -2269,6 +2278,8 @@ private:
     std::deque<char> chars_;
     std::atomic<bool> typing_{false}, openHeld_{false};
     std::atomic<long long> openLastDown_{0};
+    std::atomic<bool> onceHeld_[256]{};
+    std::atomic<long long> onceLastDown_[256]{};
     std::atomic<std::uint32_t> extraOpen_{0};
 };
 

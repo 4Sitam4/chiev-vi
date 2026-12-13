@@ -931,6 +931,19 @@ TEST(ui_key_bar_and_hints_name_the_menus_own_keys) {
     CHECK(!has("Backspace") && !has("Enter"));
 }
 
+TEST(ui_held_select_and_back_count_once) {
+    using namespace shvi::ui;
+    InputQueue q;
+    for (int i = 0; i < 4; ++i) InputQueue::OnKey(vk::Numpad5, 1, &q);  // held: Windows repeats the key-down
+    for (int i = 0; i < 3; ++i) InputQueue::OnKey(vk::Numpad0, 1, &q);
+    for (int i = 0; i < 3; ++i) InputQueue::OnKey(vk::Numpad2, 1, &q);  // moving keys keep their repeat
+    CHECK(q.Pop() == Action::Select && q.Pop() == Action::Back);
+    CHECK(q.Pop() == Action::Down && q.Pop() == Action::Down && q.Pop() == Action::Down && q.Pop() == Action::None);
+    InputQueue::OnKey(vk::Numpad5, 0, &q);  // let go, pressed again: a new press
+    InputQueue::OnKey(vk::Numpad5, 1, &q);
+    CHECK(q.Pop() == Action::Select && q.Pop() == Action::None);
+}
+
 TEST(ui_numpad_moves_on_a_search_page) {
     using namespace shvi::ui;
     InputQueue q;
