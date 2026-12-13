@@ -757,7 +757,17 @@ public:
         if (!open_) return;
         Frame& f = stack_.back();
         auto* p = const_cast<Page*>(f.page);  // pages are owned (non-const) by this menu
-        if (!p->IsSearchable() || p->Filter().size() >= 30) return;
+        if (!p->IsSearchable()) return;
+        if (c == '\b') {  // Backspace while typing: erases the last letter (nothing when there is none)
+            if (p->Filter().empty()) return;
+            std::string s = p->Filter();
+            s.pop_back();
+            p->SetFilter(std::move(s));
+            f.cursor = Settle(*p, 0, +1);
+            f.top = 0;
+            return;
+        }
+        if (p->Filter().size() >= 30) return;
         if (c == ' ' && (p->Filter().empty() || p->Filter().back() == ' ')) return;
         p->SetFilter(p->Filter() + c);
         f.cursor = Settle(*p, 0, +1);
@@ -765,6 +775,11 @@ public:
     }
     // True while a searchable page is open: typed keys belong to the menu, not the game.
     bool Searching() const { return open_ && Current().IsSearchable(); }
+    // What a page's sub-header shows while letters are typed into its search: "Search: ban_" (empty when nothing is).
+    static std::string SearchLine(const Page& p) {
+        if (!p.IsSearchable() || p.Filter().empty()) return {};
+        return Tr("Search") + ": " + p.Filter() + "_";
+    }
 
     // Dock (the icon rail): the root list is not shown. Opening shows the rail's page; Back from it (or Rail) puts the
     // cursor on the rail, where Up / Down pick a page (its contents shown) and Enter / Right open it.
@@ -1520,12 +1535,13 @@ public:
         std::string count = std::to_string(k) + " / " + std::to_string(total);
         float countW = TextWidth(count, st.subScale, st.font, st);
         text(count, xr, mid(y, st.subHeight, st.subScale), st.subScale, st.font, st.counterText, Align::Right);
-        std::string where = stack_.size() > 1 || st.rootCaption.empty() ? Breadcrumb() : st.rootCaption;
-        if (banner)
+        const std::string typed = SearchLine(p);  // the letters typed into this page's search, in place of the path
+        std::string where = !typed.empty() ? typed : stack_.size() > 1 || st.rootCaption.empty() ? Breadcrumb() : st.rootCaption;
+        if (banner && typed.empty())
             for (char& c : where)
                 if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
         text(FitText(where, st.width - 3 * st.padX - countW, st.subScale, st.boldFont, st), st.x + st.padX,
-             mid(y, st.subHeight, st.subScale), st.subScale, st.boldFont, st.subText, Align::Left);
+             mid(y, st.subHeight, st.subScale), st.subScale, st.boldFont, typed.empty() ? st.subText : st.text, Align::Left);
         y += st.subHeight;
         if (st.separatorHeight > 0.0f) {
             rect(st.x, y, st.width, st.separatorHeight, st.separator);
@@ -1794,7 +1810,11 @@ public:
         float countW = TextWidth(count, st.subScale, st.boldFont, st);
         const float xr = x + w - st.padX;
         text(count, xr, mid(bodyTop, st.subHeight, st.subScale), st.subScale, st.boldFont, st.ocean, Align::Right);
-        if (activeTab >= 0) {
+        const std::string typed = onRail ? std::string() : SearchLine(p);  // the typed search, in place of the tabs or the path
+        if (!typed.empty()) {
+            text(FitText(typed, w - 3 * st.padX - countW, st.subScale, st.boldFont, st), x + st.padX,
+                 mid(bodyTop, st.subHeight, st.subScale), st.subScale, st.boldFont, st.textSelected, Align::Left);
+        } else if (activeTab >= 0) {
             // tabs: pills from the left; when they don't fit, the run around the active one
             const float room = w - 3 * st.padX - countW, ph = st.subHeight * 0.74f, py = bodyTop + (st.subHeight - ph) * 0.5f;
             std::vector<float> tw;
@@ -2197,6 +2217,11 @@ public:
         // Backspace still move): typing "1800" there used to toggle favourites and spawn cars
         if (key >= 0x60 && key <= 0x69 && q->typing_.load(std::memory_order_relaxed)) {
             ch = static_cast<char>('0' + (key - 0x60));
+            a = Action::None;
+        }
+        // and Backspace erases the last typed letter (Menu::Type '\b')
+        if (key == 0x08 && q->typing_.load(std::memory_order_relaxed)) {
+            ch = '\b';
             a = Action::None;
         }
         std::lock_guard lock(q->mu_);

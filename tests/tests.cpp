@@ -870,6 +870,42 @@ TEST(ui_button_side_action_and_live_badge) {
     CHECK(cars.Filter() == "bu" && cars.Items().size() == 1 && cars.Items()[0].label == "Bullet");
 }
 
+TEST(ui_search_shows_typed_letters_and_backspace_erases) {
+    using namespace shvi::ui;
+    Menu m("TRAINER");
+    Page& cars = m.AddPage("Vehicles");
+    cars.Searchable();
+    m.Root().Submenu("Vehicles", cars);
+    cars.Section("Bravado");
+    cars.Button("Banshee", nullptr).Detail("Bravado");
+    cars.Button("Buffalo", nullptr).Detail("Bravado");
+    m.SetOpen(true);
+    m.Handle(Action::Select);
+    for (char c : std::string("ban")) m.Type(c);
+    // every list style shows what was typed (Vice Glass, Classic and Banner had no search field)
+    for (const Style& st : {ViceGlassStyle("T"), Style{}, BannerStyle("T"), ViStyle()}) {
+        bool shown = false;
+        for (const DrawCmd& d : m.Layout(st)) shown = shown || d.text.find("ban") != std::string::npos;
+        CHECK(shown);
+    }
+    CHECK(Menu::SearchLine(cars) == "Search: ban_");
+    // Backspace (typed while a search is open) erases one letter; with none left it does nothing
+    InputQueue q;
+    q.SetTyping(true);
+    InputQueue::OnKey(0x08, 1, &q);
+    CHECK(q.Pop() == Action::None && q.PopChar() == '\b');
+    m.Type('\b');
+    CHECK(cars.Filter() == "ba" && m.Searching());
+    m.Type('\b');
+    m.Type('\b');
+    m.Type('\b');
+    CHECK(cars.Filter().empty() && m.Searching() && cars.Items().size() == 3);
+    CHECK(Menu::SearchLine(cars).empty());
+    q.SetTyping(false);  // no search open: Backspace is left alone (the game's)
+    InputQueue::OnKey(0x08, 1, &q);
+    CHECK(q.PopChar() == 0);
+}
+
 TEST(ui_numpad_types_digits_on_a_search_page) {
     using namespace shvi::ui;
     InputQueue q;
