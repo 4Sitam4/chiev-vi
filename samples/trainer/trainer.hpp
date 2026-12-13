@@ -2373,6 +2373,12 @@ public:
                 if (e.fitted >= 0 && e.fitted != e.origAt) look.parts.push_back({e.hash, e.items[static_cast<std::size_t>(e.fitted)]});
         }
         if (look.parts.empty()) { Notify("Fit parts with this editor first: the look keeps the parts fitted here."); return; }
+        for (const CarLook& l : carLooks_)  // the same car twice is one look
+            if (l.model == edModel_ && l.full == look.full && l.parts == look.parts) {
+                Notify("This look is already saved as " + l.name + ".");
+                EdLog("trainer: car editor: not saved, the same as " + l.name);
+                return;
+            }
         int num = 0;
         for (const CarLook& l : carLooks_)
             if (l.model == edModel_) {

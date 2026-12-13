@@ -1723,6 +1723,17 @@ void TestCarEditorCarParts() {
         std::fclose(f);
     }
     CHECK(saved.rfind("0x000000000000BEEF|Look 1|full| 0x000000C0:0x000000C2 0x000000D0:0x000000D1 0x000000F0:0x000000F9", 0) == 0);
+    // the same car again is not a second look
+    if (const auto* s = item("Save this look")) s->onSelect();
+    {
+        int lines = 0;
+        if (std::FILE* f = std::fopen(looks.c_str(), "r")) {
+            char line[512];
+            while (std::fgets(line, sizeof(line), f)) ++lines;
+            std::fclose(f);
+        }
+        CHECK(lines == 1 && logged("not saved, the same as Look 1"));
+    }
 
     // changes: another colour (the car's own is replaced, not taken off first), a new part, other lights, a part in the
     // row whose own part the row does not offer
