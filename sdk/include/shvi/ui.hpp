@@ -2213,13 +2213,8 @@ public:
         Action a = q->map_.Map(key);
         // a second open key chosen by the player (trainer_settings.txt menu_key), as well as the map's
         if (a == Action::None && key && key == q->extraOpen_.load(std::memory_order_relaxed)) a = Action::Open;
-        // on a page with a search, the numpad's digits type digits instead of moving (arrows, Enter and
-        // Backspace still move): typing "1800" there used to toggle favourites and spawn cars
-        if (key >= 0x60 && key <= 0x69 && q->typing_.load(std::memory_order_relaxed)) {
-            ch = static_cast<char>('0' + (key - 0x60));
-            a = Action::None;
-        }
-        // and Backspace erases the last typed letter (Menu::Type '\b')
+        // on a page with a search the numpad keeps moving the menu (Numpad 0 goes back): digits are typed with the
+        // keyboard's top row. Backspace erases the last typed letter (Menu::Type '\b')
         if (key == 0x08 && q->typing_.load(std::memory_order_relaxed)) {
             ch = '\b';
             a = Action::None;
