@@ -470,7 +470,8 @@ void TestMenuBuilds() {
     CHECK(sawPlayer && !sawCount);  // no option counts next to the pages (2026-12-09 menu plan)
     // the vehicle page comes first; without a catalog it says it is waiting for one
     CHECK(menu.Root().Items()[0].label == "Favourites");  // favourites first (2026-12-09 menu plan), then the vehicles
-    CHECK(menu.Root().Items()[1].label == "Player");
+    CHECK(menu.Root().Items()[1].label == "Search every option");  // 2026-12-12: one list of every option, under Favourites
+    CHECK(menu.Root().Items()[2].label == "Player");
     {  // Spawn vehicle is the first row of Vehicles (17 pages down to 8)
         const shvi::ui::Page* veh = nullptr;
         for (const auto& it : menu.Root().Items())

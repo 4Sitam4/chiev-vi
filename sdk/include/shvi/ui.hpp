@@ -390,6 +390,7 @@ struct Item {
     bool tagIcon = false;                  // the badge is a symbol (a heart) in the accent colour, without a pill
     std::string image;                     // a picture shown beside the menu while selected (vi_ui.hpp UI_DRAW_IMAGE path)
     std::string icon;                      // a small picture before the label (an SVG or PNG, tinted like the text)
+    std::string words;                     // a ranked search: more words for the label (its English), lower case
     std::string Badge() const { return tagFn ? tagFn() : tag; }
     bool Selectable() const { return kind != Section; }
 };
@@ -476,6 +477,7 @@ public:
         return *this;
     }
     bool IsSearchable() const { return searchable_; }
+    bool IsRanked() const { return ranked_; }
     // Flat: the dock lists the whole page under its headings, no tabs (a catalog). Searchable pages are flat too.
     Page& Flat(bool on = true) {
         flat_ = on;
@@ -491,6 +493,7 @@ public:
         }
         filter_ = std::move(f);
         items_.clear();
+        if (ranked_ && filter_.find_first_not_of(' ') != std::string::npos) { RankedFilter(); return; }
         const Item* section = nullptr;
         for (const Item& it : all_) {
             if (it.kind == Item::Section) {
@@ -576,6 +579,66 @@ private:
             if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
         return s;
     }
+    // Ranked search, ported from Palmline (Raxu14 and contributors, GPL-3.0-or-later; core/src/menu.rs rank,
+    // search_hits and SYNONYMS): every word in the option's name ranks first, every word in its name or its section
+    // second; a word also finds its synonyms ("cops" finds wanted). The hits are one list, best first.
+public:
+    Page& RankedSearch(bool on = true) {
+        ranked_ = on;
+        return Searchable(on);
+    }
+    Page& Words(std::string w) {
+        if (!items_.empty()) items_.back().words = Lower(std::move(w));
+        return *this;
+    }
+private:
+    static bool RankHit(const std::string& hay, const std::string& w) {
+        static const std::vector<std::pair<const char*, std::vector<const char*>>> kSynonyms = {
+            {"defaults", {"reset"}}, {"criminal", {"jason:", "lucia:"}}, {"profile", {"jason:", "lucia:"}},
+            {"police", {"wanted", "suspect"}}, {"cop", {"wanted", "suspect", "police"}}, {"cops", {"wanted", "suspect", "police"}},
+            {"stars", {"wanted", "suspect"}}, {"car", {"vehicle"}}, {"cars", {"vehicle"}}, {"tp", {"teleport", "waypoint", "objective"}},
+            {"teleport", {"waypoint", "objective", "forward", "position"}}, {"money", {"cash", "bank"}}, {"health", {"heal", "god"}},
+            {"invincible", {"god", "proof"}}, {"noclip", {"fly"}}, {"upgrades", {"tuning", "max out"}}, {"tune", {"tuning", "max out"}},
+            {"skin", {"outfit", "person"}}, {"color", {"colour", "vignette"}}, {"colour", {"vignette"}}};
+        if (hay.find(w) != std::string::npos) return true;
+        for (const auto& [k, alts] : kSynonyms)
+            if (w == k)
+                for (const char* a : alts)
+                    if (hay.find(a) != std::string::npos) return true;
+        return false;
+    }
+    // 0: every word in the label, 1: every word in the label or the section, -1: not a hit
+    static int Rank(const std::string& label, const std::string& section, const std::vector<std::string>& words) {
+        if (words.empty()) return -1;
+        bool all = true;
+        for (const auto& w : words) all = all && RankHit(label, w);
+        if (all) return 0;
+        for (const auto& w : words)
+            if (!RankHit(label, w) && !RankHit(section, w)) return -1;
+        return 1;
+    }
+    void RankedFilter() {
+        std::vector<std::string> words;
+        {
+            const std::string q = Lower(filter_);
+            for (std::size_t i = 0; i < q.size();) {
+                while (i < q.size() && q[i] == ' ') ++i;
+                std::size_t j = q.find(' ', i);
+                if (j == std::string::npos) j = q.size();
+                if (j > i) words.push_back(q.substr(i, j - i));
+                i = j;
+            }
+        }
+        std::vector<std::pair<int, const Item*>> hits;
+        std::string section;
+        for (const Item& it : all_) {
+            if (it.kind == Item::Section) { section = Lower(it.label); continue; }
+            const int r = Rank(Lower(it.label) + " " + it.words, section, words);
+            if (r >= 0) hits.emplace_back(r, &it);
+        }
+        std::stable_sort(hits.begin(), hits.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+        for (const auto& h : hits) items_.push_back(*h.second);
+    }
     static bool Matches(const Item& it, const std::string& filter) {
         const std::string hay = Lower(it.label + " " + it.detail);
         std::size_t i = 0;
@@ -591,7 +654,7 @@ private:
     }
     std::string title_;
     std::vector<Item> items_;
-    bool searchable_ = false, filtered_ = false, flat_ = false;
+    bool searchable_ = false, filtered_ = false, flat_ = false, ranked_ = false;
     std::string filter_;
     std::vector<Item> all_;  // every row of a searchable page, once a filter was set
 };

@@ -475,6 +475,7 @@ void ScriptMain(void*) {
     ui::Style drawn = style;  // `style` at the menu size of the settings
     float drawnSize = 1.0f;
     bool drawnSidebar = false;
+    int drawnStyle = 0;  // Settings > Menu style (0: the list menu above)
     vi::EngineBackend backend;
     XPad xpad;
     ui::PadInput padInput;
@@ -569,7 +570,7 @@ void ScriptMain(void*) {
         {  // no-clip input (Kerosene's keys): WASD, Space/E up, Ctrl/Q down, Shift x4, Alt x0.25; pad left stick, triggers
             float fwd = static_cast<float>(g_forward.load() - g_back.load()), side = 0, up = 0, mult = 1;
 #ifdef _WIN32
-            if (!(t.settings.typeSearch && menu->Searching())) {
+            if (!((t.settings.typeSearch || menu->Current().IsRanked()) && menu->Searching())) {
                 auto down = [](int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; };
                 fwd = (down('W') ? 1.0f : 0.0f) - (down('S') ? 1.0f : 0.0f);
                 side = (down('D') ? 1.0f : 0.0f) - (down('A') ? 1.0f : 0.0f);
@@ -588,7 +589,7 @@ void ScriptMain(void*) {
 #ifdef _WIN32
             {  // flying car (WorldSmith): W / RT throttle, S / LT brake, Down / stick back climbs, Left / Right banks
                 auto k = [](int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0 ? 1.0f : 0.0f; };
-                const bool typing = t.settings.typeSearch && menu->Searching();
+                const bool typing = (t.settings.typeSearch || menu->Current().IsRanked()) && menu->Searching();
                 const float th = typing ? 0 : std::max(k('W'), rt), br = typing ? 0 : std::max(k('S'), lt);
                 const float pull = typing ? 0 : clamp1(k(VK_DOWN) - k(VK_UP) - ly), bank = typing ? 0 : clamp1(k(VK_RIGHT) - k(VK_LEFT) + lx);
                 t.SetFlyCarInput(th, br, pull, bank);
@@ -637,14 +638,14 @@ void ScriptMain(void*) {
             }
         }
         for (char ch; (ch = g_input.PopChar()) != 0;)
-            if (menu->IsOpen() && t.settings.typeSearch) menu->Type(ch);
+            if (menu->IsOpen() && (t.settings.typeSearch || menu->Current().IsRanked())) menu->Type(ch);  // Palmline's search always types
         // controller: RB + D-pad left opens, D-pad moves, A selects, B goes back, Y the main menu
         std::vector<ui::Action> padActions;
         const std::uint16_t padNow = xpad.Buttons(now);
         padInput.Update(padNow, NowMs(), menu->IsOpen(), padActions);
 #if defined(_WIN32)
         t.Hotkeys([](int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }, padNow, menu->IsOpen(),
-                  t.settings.typeSearch && menu->Searching());  // favourites run from their own keys
+                  (t.settings.typeSearch || menu->Current().IsRanked()) && menu->Searching());  // favourites run from their own keys
 #else
         t.Hotkeys(nullptr, padNow, menu->IsOpen(), false);
 #endif
@@ -663,7 +664,7 @@ void ScriptMain(void*) {
             api()->log(sony == 2 ? "trainer: PS5 DualSense found: it drives the menu" : "trainer: PS4 DualShock 4 found: it drives the menu");
 #endif
         for (ui::Action a : padActions) menu->Handle(a);
-        const bool typing = t.settings.typeSearch && menu->Searching();
+        const bool typing = (t.settings.typeSearch || menu->Current().IsRanked()) && menu->Searching();
         g_input.SetTyping(typing);
 #if defined(_WIN32)
         // Settings > Keyboard: 0 the game gets every key, 1 the menu's keys stay in the menu, 2 the whole keyboard does
@@ -765,9 +766,16 @@ void ScriptMain(void*) {
             backend.Draw(edge);
             backend.Draw(d);
         }
-        if (t.settings.sidebarUi != drawnSidebar) {  // Settings > Experimental UI
-            drawnSidebar = t.settings.sidebarUi;
-            style = drawnSidebar ? sidebarStyle : listStyle;
+        if (const int want = t.settings.sidebarUi ? 4 : t.settings.menuStyle; want != drawnStyle) {  // Settings > Menu style
+            drawnStyle = want;
+            drawnSidebar = want == 4;
+            switch (want) {
+                case 1: style = ui::ViStyle(); break;
+                case 2: style = ui::BannerStyle("CHIEV VI", {157, 92, 255, 255}, {96, 40, 176, 255}); break;
+                case 3: style = ui::Style{}; style.maxVisible = 16; break;
+                case 4: style = sidebarStyle; break;
+                default: style = listStyle; break;
+            }
             drawnSize = -1.0f;
         }
         if (t.settings.menuSize != drawnSize) {  // Settings > Menu size

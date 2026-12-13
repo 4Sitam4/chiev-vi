@@ -393,6 +393,7 @@ inline std::uintptr_t GameImage(std::uint32_t build) {
     return 0;
 }
 }  // namespace cash
+#include "trainer_vehmods.inc"
 
 // First-person view: a script camera at the player's eyes that turns with the gameplay camera. The idea is
 // Z-ROX's "First Person Toggle" (GPL-3.0); none of its code is used, and every place below was read in the
@@ -810,6 +811,7 @@ struct Settings {
     bool typeSearch = false;         // letters and digits typed on a vehicle list search it (off: the numpad only moves)
     bool rememberMods = true;        // Settings > Remember my mods: kept toggles switch back on at the next start
                                      // (trainer_settings.txt remember_mods; the toggles are in trainer_mods.txt)
+    int menuStyle = 0;               // Settings > Menu style: 0 Vice Glass, 1 GTA VI, 2 Banner, 3 Classic, 4 Sidebar (menu_style)
     float menuSize = 1.0f;           // Settings > Menu size: the menu drawn this many times as large (0.6 to 1.6),
                                      // kept in shvi\trainer_settings.txt
     std::uint32_t menuKey = 0;       // a second key that opens the menu besides F4 (trainer_settings.txt menu_key);
@@ -990,7 +992,7 @@ public:
                                "crim.score", "crim.lock", "crim.show", "teleport.tosecond", "veh.jasonpersonal", "spawn.other", "spawn.character",
                                "spawn.charspawn", "spawn.charlist", "spawn.charinfo", "spawn.charbring", "spawn.chardespawn", "misc.character"})
             if (Feature* f = Find(id)) f->cat = Category::Mission;
-        for (const char* id : {"money.amount", "money.give", "money.fill", "money.keepfull", "money.nolimit", "money.show", "money.bankstep", "money.bankadd", "money.banktake", "money.lockcash", "money.lockbank", "money.armour"})
+        for (const char* id : {"money.stashamount", "money.stashset", "money.balances", "money.amount", "money.give", "money.fill", "money.keepfull", "money.nolimit", "money.show", "money.bankstep", "money.bankadd", "money.banktake", "money.lockcash", "money.lockbank", "money.armour"})
             if (Feature* f = Find(id)) f->cat = Category::Money;
         for (const char* id : {"player.becomeas", "player.becomenear", "player.playnpc", "player.becomestory", "npc.freeze", "npc.unfreeze", "npc.attack", "npc.handsup", "npc.kill", "npc.launch", "world.protectpeds", "world.killpeds", "world.revive", "world.pedcash", "world.givepedcash", "world.freezepeds", "world.deletepeds", "world.restrain", "world.release", "world.surrender", "world.launchpeds", "world.stripnearby", "world.riot", "world.freezetraffic", "spawn.bodyguard", "squad.arm", "squad.dismiss", "spawn.squadmodel", "spawn.squadinvincible", "spawn.attacker", "spawn.gangwar", "spawn.zombies", "spawn.waves", "spawn.guardsattack", "spawn.cleansquad", "squad.recruit", "squad.attackaimed", "squad.defend", "squad.follow", "squad.hold", "squad.bring", "squad.ride", "squad.keepup", "spawn.ped", "spawn.pedcopy", "spawn.clone", "spawn.deletepeds"})
             if (Feature* f = Find(id)) f->cat = Category::Npcs;
@@ -3437,6 +3439,8 @@ public:
         StepSwap();
         StepKerosene0101(now);
         StepPorts2(ctx_);
+        StepProne(ctx_);  // worldsmith's prone (trainer_prone.inc)
+        StepVehMods(now);
         RefreshBecomeMenu();
         StartupNotice();
         StepRestoreMods();
@@ -3587,8 +3591,11 @@ public:
             {C::Player, "Fun", {"player.superpunch", "player.launch", "player.skydive", "player.shockwave", "player.forcefield"}},
             {C::Money, "Wallet and bank", {"money.amount", "money.give", "money.fill", "money.keepfull", "money.nolimit", "money.show",
                   "money.bankstep", "money.bankadd", "money.banktake", "money.lockcash", "money.lockbank", "money.armour"}},
+            {C::Money, "Stash", {"money.stashamount", "money.stashset", "money.balances"}},
+            {C::Player, "Prone", {"player.prone", "player.pronenow"}},
             {C::Player, "Super powers", {"player.superjump", "player.jumpheight", "player.jumpforward", "player.strength", "player.fly"}},
             {C::Npcs, "Become someone", {"player.becomeas", "player.becomenear", "player.playnpc", "player.becomestory"}},
+            {C::Npcs, "Play as an animal", {"anim.controls", "anim.attack", "anim.jump", "anim.call", "anim.fly"}},
             {C::Appearance, "Outfits", {"player.outfitread", "player.outfitsave", "player.outfitscan", "player.outfits",
                   "player.outfitwear", "player.outfitnext", "player.outfitprev", "player.outfitjason", "player.outfitjasonwear", "player.outfitlucia",
                   "player.outfitluciawear", "player.outfitrandom"}},
@@ -3636,6 +3643,9 @@ public:
             {C::Tuning, "Performance", {"veh.maxengine", "veh.maxbrakes", "veh.maxgearbox", "veh.maxsuspension", "veh.power",
                   "veh.maxspeed", "veh.steerbias", "veh.tyresproof", "veh.grip"}},
             {C::Tuning, "Parts", {"veh.modcat", "veh.modlist", "veh.moditem", "veh.modfit", "veh.modremove"}},
+            {C::Tuning, "Vehicle Mods: paint and nitrous (Kerosene)", {"veh.vmpreset", "veh.vmlive", "veh.vmr1", "veh.vmg1", "veh.vmb1",
+                  "veh.vmr2", "veh.vmg2", "veh.vmb2", "veh.vmapply", "veh.vmsame", "veh.vmrestore", "veh.vmcatalog", "veh.vmnitrous",
+                  "veh.vmnitrostate", "veh.vmunlimited", "veh.vmrefill"}},
             {C::Tuning, "Paint and neon", {"veh.paintprimary", "veh.paintsecondary", "veh.paint", "veh.neon", "veh.neoncolour"}},
             {C::Tuning, "Extras", {"veh.extra", "veh.extraon", "veh.extraoff"}},
             {C::Tuning, "Tyre smoke and lights", {"veh.tyresmoke", "veh.lightmult", "veh.applylight", "veh.maxupgrade"}},
@@ -3799,6 +3809,11 @@ public:
             menu.Root().Submenu("Favourites", *favOptPage_).Icon("icons/misc")
                 .Hint("Recently used options, and your favourites: each runs from its own key, without opening the menu.");
             FillFavOptions(*favOptPage_);
+            // Search every option: Palmline's search (GPL-3.0, core/src/menu.rs; ported in shvi/ui.hpp RankedSearch).
+            Page& all = menu.AddPage("Search every option");
+            FillSearchAll(all);
+            menu.Root().Submenu("Search every option", all).Icon("icons/misc")
+                .Hint("Every option of the menu in one list: type a word, then use it right there.");
         }
         // Spawn vehicle first: the game's own catalog, by kind then make, each list searchable by typing.
         {
@@ -4024,6 +4039,9 @@ public:
         }
         set.Float("Menu size", &settings.menuSize, kMenuSizeMin, kMenuSizeMax, 0.1f, 1, [this] { SaveSettings(); })
             .Hint("0.6 to 1.6 times the normal size. Kept for the next sessions.")
+            .Choice("Menu style", &settings.menuStyle, {"Vice Glass", "GTA VI", "Banner", "Classic", "Sidebar (experimental)"},
+                    [this] { SaveSettings(); })
+            .Hint("How the menu looks: five different styles. Kept for the next sessions.")
             .Choice("Keyboard while the menu is open", &settings.keyboard,
                     {"The game gets every key", "Menu keys stay in the menu", "Whole keyboard stays in the menu"}, [this] { SaveSettings(); })
             .Hint("Menu keys: the numpad no longer works the car (turn signals) while the menu is open.")
@@ -5470,6 +5488,7 @@ public:
             if (std::sscanf(line, "menu_size_percent %d", &pct) == 1 && pct >= 60 && pct <= 160)
                 settings.menuSize = static_cast<float>(pct) / 100.0f;
             else if (std::sscanf(line, "keyboard %d", &v) == 1 && v >= 0 && v <= 2) settings.keyboard = v;
+            else if (std::sscanf(line, "menu_style %d", &v) == 1 && v >= 0 && v <= 4) settings.menuStyle = v;
             else if (std::sscanf(line, "type_search %d", &v) == 1) settings.typeSearch = v != 0;
             else if (std::sscanf(line, "controller %d", &v) == 1 && v >= 0 && v <= 1) settings.pad = v;
             else if (std::sscanf(line, "spawn_on_road %d", &v) == 1) settings.spawnOnRoad = v != 0;
@@ -5653,6 +5672,7 @@ public:
                      static_cast<int>(settings.menuSize * 100.0f + 0.5f), settings.keyboard, settings.typeSearch ? 1 : 0,
                      settings.spawnOnRoad ? 1 : 0, settings.ownSpawned ? 1 : 0, settings.getIn ? 1 : 0, settings.language.c_str());
         std::fprintf(f, "remember_mods %d\n", settings.rememberMods ? 1 : 0);
+        std::fprintf(f, "menu_style %d\n", settings.menuStyle);
         std::fprintf(f, "status_line %d\n", settings.showStatus ? 1 : 0);
         std::fprintf(f, "spawn_limit %d\n", settings.spawnLimit);
         std::fprintf(f, "show_experimental %d\n", settings.showExperimental ? 1 : 0);
@@ -7307,6 +7327,245 @@ private:
         StepEls(c);
         StepOaiGo(c);
     }
+    // ============================================================ Vehicle Mods (Kerosene 0.11.0 src/vehcustom.cpp, MIT)
+    // Live custom paint and nitrous through the game's own mod items: PR #23 by Marek-Codex, natives and offsets from
+    // letilav0/VISE (MIT). Paint: the colour is matched to the nearest of the game's ~4,000 paint items for the slot
+    // (vmods::Paints) and fitted like the mod shop does: the item in the slot off, the new one on. Primary in PAINT1
+    // (0xFDB508CB), secondary in PAINT2 (0x96853611, else 0x32A87BF6). Nitrous: NITROUS_BOOST_BASIC (0x587B20F4) in the
+    // BOOST slot (0xCF237743); Unlimited keeps the bottle full (0xF8608BD96BB7A1E7 level, 0x20040CD6E8318D64 capacity).
+    static constexpr std::uint32_t kVmSlotBoost = 0xCF237743u, kVmNitrousBasic = 0x587B20F4u, kVmSlotPrimary = 0xFDB508CBu,
+                                   kVmSlotSecondary = 0x96853611u, kVmSlotSecondaryAlt = 0x32A87BF6u, kVmSlotThird = 0x5A3D8325u;
+    static constexpr std::uint32_t kVmPaintSlots[4] = {kVmSlotPrimary, kVmSlotSecondary, kVmSlotThird, kVmSlotSecondaryAlt};
+    struct VmPreset { const char* name; int r, g, b; };
+    static constexpr VmPreset kVmPresets[] = {
+        {"Crimson Red", 200, 20, 20},   {"Blaze Orange", 245, 100, 15}, {"Race Yellow", 245, 205, 25},
+        {"Lime Green", 110, 225, 40},   {"Racing Green", 15, 95, 40},   {"Electric Cyan", 25, 205, 235},
+        {"Ultra Blue", 20, 75, 225},    {"Royal Purple", 125, 35, 200}, {"Hot Pink", 245, 55, 155},
+        {"Pure White", 240, 240, 240},  {"Metallic Silver", 165, 170, 178}, {"Graphite", 48, 52, 58},
+        {"Midnight Black", 12, 12, 14},
+    };
+    struct VehMods {
+        int rgb[6] = {200, 20, 20, 12, 12, 14};  // primary R G B, secondary R G B
+        struct Original { Ref v{}; std::uint32_t items[4] = {}; bool known[4] = {}; } original;
+        struct Check { Ref v{}; std::uint32_t slot = 0, item = 0, at = 0; const char* what = ""; } check;
+        bool saidNoTake = false;
+        Ref nitroCar{};
+        bool nitroFitted = false, nitroOverridden = false;
+        std::uint32_t nitroFitAt = 0, nextNitro = 0;
+    } vm_;
+    auto VmLog() { return [this](const char* s) { Log(s); }; }
+    // The item in a slot: the game's own reader first (vmods), else the native. Its result cell keeps the argument when
+    // it can't answer: that's "unknown", not an item. -1: unknown.
+    std::int64_t VmReadSlot(const Ref& v, std::uint32_t slot) {
+        std::uint32_t item = 0;
+        if (vmods::Slot(v.lo, v.hi, slot, &item)) return item;
+        const auto r = static_cast<std::uint32_t>(AU::_GET_VEHICLE_CUSTOMIZATION_VALUE_BY_KEY(v, static_cast<std::int32_t>(slot)));
+        return r == slot ? -1 : std::int64_t(r);
+    }
+    // Fit: (vehicle, item, false), four cells as Kerosene calls it.
+    static void VmFit(const Ref& v, std::uint32_t item) {
+        const shvi_api* a = shvi::api();
+        a->native_init(shvi::sdk::EngineHash("_0xF8D9720AB9633C40"));
+        a->native_push64(v.lo);
+        a->native_push64(v.hi);
+        a->native_push64(item);
+        a->native_push64(0);
+        a->native_call();
+    }
+    static void VmRemove(const Ref& v, std::uint32_t item) { AU::_0xBAF45734DD937C4E(v, static_cast<std::int32_t>(item)); }
+    void VmPut(const Ref& v, std::uint32_t slot, std::uint32_t item, const char* what) {
+        const std::int64_t cur = VmReadSlot(v, slot);
+        if (cur == std::int64_t(item)) return;
+        if (cur > 0) VmRemove(v, static_cast<std::uint32_t>(cur));
+        VmFit(v, item);
+        vm_.check = {v, slot, item, ctx_.nowMs + 400, what};
+    }
+    Ref VmVehicle() {
+        if (!ctx_.inVehicle || !A::DOES_ENTITY_EXIST(ctx_.veh)) {
+            Notify("Get in a vehicle first");
+            return Ref{};
+        }
+        return ctx_.veh;
+    }
+    void VmRemember(const Ref& v) {
+        if (Same(vm_.original.v, v)) return;
+        vm_.original = VehMods::Original{};
+        vm_.original.v = v;
+        for (int i = 0; i < 4; ++i) {
+            const std::int64_t it = VmReadSlot(v, kVmPaintSlots[i]);
+            vm_.original.known[i] = it >= 0;
+            vm_.original.items[i] = it > 0 ? static_cast<std::uint32_t>(it) : 0;
+        }
+    }
+    const vmods::PaintItem* VmPaintFor(std::uint32_t slot, int r, int g, int b) {
+        const vmods::PaintItem* p = vmods::NearestPaint(slot, r, g, b, VmLog());
+        if (!p && slot == kVmSlotSecondary) p = vmods::NearestPaint(kVmSlotSecondaryAlt, r, g, b, VmLog());
+        return p;
+    }
+    bool VmPaintSlot(const Ref& v, bool primary, const char* what) {
+        const int* c = vm_.rgb + (primary ? 0 : 3);
+        const vmods::PaintItem* p = VmPaintFor(primary ? kVmSlotPrimary : kVmSlotSecondary, c[0], c[1], c[2]);
+        if (!p) return false;
+        VmRemember(v);
+        VmPut(v, p->slot, p->item, what);
+        char b[200];
+        std::snprintf(b, sizeof b, "trainer: vehicle mods: %s %d,%d,%d -> item %08X in %08X (%u,%u,%u)", what, c[0], c[1], c[2], p->item,
+                      p->slot, p->r, p->g, p->b);
+        Log(b);
+        return true;
+    }
+    void VmPaint(bool primary, bool secondary, bool loud) {
+        const Ref v = VmVehicle();
+        if (!Valid(v)) return;
+        if (vmods::Paints(VmLog()).empty()) { Notify("The game's paint catalog can't be read on this build (see the log)"); return; }
+        const bool a = primary && VmPaintSlot(v, true, "primary");
+        const bool b = secondary && VmPaintSlot(v, false, "secondary");
+        if (!loud) return;
+        if (a && b) Notify("Paint on");
+        else if (a || b) Notify(primary && secondary ? "Paint on (no matching paint for the other colour)" : "Paint on");
+        else Notify("No paint in the game's catalog for that slot");
+    }
+    void VmLive(bool primary) {
+        if (FeatureOn("veh.vmlive") && ctx_.inVehicle && A::DOES_ENTITY_EXIST(ctx_.veh)) VmPaint(primary, !primary, false);
+    }
+    const char* VmNitrousState() {
+        if (!ctx_.inVehicle || !A::DOES_ENTITY_EXIST(ctx_.veh)) return "no vehicle";
+        if (AU::_0x6A3A984C13B3B0E7(ctx_.veh)) return "firing";
+        return AU::_0xCAC43A3DF62352DD(ctx_.veh) ? "fitted" : "none";
+    }
+    // Takes back what Unlimited Nitrous gave a car.
+    void VmReleaseNitro() {
+        if (Valid(vm_.nitroCar) && A::DOES_ENTITY_EXIST(vm_.nitroCar)) {
+            if (vm_.nitroOverridden) AU::_0x20040CD6E8318D64(vm_.nitroCar, 0.0f);
+            if (vm_.nitroFitted && VmReadSlot(vm_.nitroCar, kVmSlotBoost) == std::int64_t(kVmNitrousBasic)) VmRemove(vm_.nitroCar, kVmNitrousBasic);
+        }
+        vm_.nitroCar = Ref{};
+        vm_.nitroFitted = vm_.nitroOverridden = false;
+    }
+    void VmTickNitro(std::uint32_t now) {
+        if (!FeatureOn("veh.vmunlimited")) {
+            if (Valid(vm_.nitroCar)) VmReleaseNitro();
+            return;
+        }
+        if (now < vm_.nextNitro) return;
+        vm_.nextNitro = now + 250;
+        const Ref v = ctx_.inVehicle ? ctx_.veh : Ref{};
+        if (!Same(v, vm_.nitroCar)) {
+            VmReleaseNitro();
+            if (!Valid(v) || !A::DOES_ENTITY_EXIST(v)) return;
+            vm_.nitroCar = v;
+            vm_.nitroFitAt = 0;
+        }
+        if (!AU::_0xCAC43A3DF62352DD(v)) {
+            if (!vm_.nitroFitted && !vm_.nitroOverridden && VmReadSlot(v, kVmSlotBoost) <= 0) {
+                VmFit(v, kVmNitrousBasic);  // the shop's part: the game's own nitrous, with its sound and its bar
+                vm_.nitroFitted = true;
+                vm_.nitroFitAt = now;
+                Log("trainer: vehicle mods: Unlimited Nitrous: fitted nitrous to a car that had none");
+                return;
+            }
+            if (!vm_.nitroOverridden && (!vm_.nitroFitted || now - vm_.nitroFitAt > 1000)) {
+                AU::_0x20040CD6E8318D64(v, 100.0f);  // the part didn't take: a capacity of its own
+                vm_.nitroOverridden = true;
+                Log("trainer: vehicle mods: Unlimited Nitrous: no nitrous part took: gave the car a capacity of its own");
+            }
+        }
+        A::SET_NEXT_DESIRED_MOVE_STATE(v, 1.0f);  // 0xF8608BD96BB7A1E7: _SET_NITROUS_LEVEL in VISE
+    }
+    void StepVehMods(std::uint32_t now) {
+        if (vm_.check.at && now >= vm_.check.at) {
+            const VehMods::Check c = vm_.check;
+            vm_.check = VehMods::Check{};
+            if (A::DOES_ENTITY_EXIST(c.v)) {
+                const std::int64_t got = VmReadSlot(c.v, c.slot);
+                if (got >= 0 && got != std::int64_t(c.item)) {
+                    char b[220];
+                    std::snprintf(b, sizeof b, "trainer: vehicle mods: %s: item %08X didn't show in slot %08X (it holds %08llX): this vehicle "
+                                  "may have no mod component", c.what, c.item, c.slot, static_cast<unsigned long long>(got));
+                    Log(b);
+                    if (!vm_.saidNoTake) {
+                        vm_.saidNoTake = true;
+                        Notify(std::string("The game didn't take the ") + c.what + " on this vehicle (some vehicles can't be modded)");
+                    }
+                }
+            }
+        }
+        VmTickNitro(now);
+    }
+    void AddVehMods() {
+        using C = Category;
+        const std::vector<const char*> paintNeeds = {"_GET_VEHICLE_CUSTOMIZATION_VALUE_BY_KEY", "_0xF8D9720AB9633C40", "_0xBAF45734DD937C4E",
+                                                     "_0xCC9674C536710C5C", "_0xAC7E989CA0303B7A"};
+        std::vector<std::string> presets;
+        for (const VmPreset& p : kVmPresets) presets.emplace_back(p.name);
+        ChoiceList(C::Tuning, "veh.vmpreset", "Paint colour", paintNeeds, presets, [this](Ctx&, Feature& f) {
+            const VmPreset& p = kVmPresets[static_cast<std::size_t>(f.i) % std::size(kVmPresets)];
+            vm_.rgb[0] = p.r, vm_.rgb[1] = p.g, vm_.rgb[2] = p.b;
+            if (Feature* r = Find("veh.vmr1")) r->i = p.r;
+            if (Feature* g = Find("veh.vmg1")) g->i = p.g;
+            if (Feature* b = Find("veh.vmb1")) b->i = p.b;
+            VmPaint(true, false, false);
+        });
+        Toggle(C::Tuning, "veh.vmlive", "Live paint", {}, Hold::None, [](Ctx&, Feature&) {}).on = true;
+        static const char* const ids[6] = {"veh.vmr1", "veh.vmg1", "veh.vmb1", "veh.vmr2", "veh.vmg2", "veh.vmb2"};
+        static const char* const labels[6] = {"Primary red", "Primary green", "Primary blue", "Secondary red", "Secondary green", "Secondary blue"};
+        for (int k = 0; k < 6; ++k)
+            Int(C::Tuning, ids[k], labels[k], paintNeeds, vm_.rgb[k], 0, 255, 5, [this, k](Ctx&, Feature& f) {
+                vm_.rgb[k] = f.i;
+                VmLive(k < 3);
+            });
+        Action(C::Tuning, "veh.vmapply", "Apply paint", paintNeeds, [this](Ctx&, Feature&) { VmPaint(true, true, true); });
+        Action(C::Tuning, "veh.vmsame", "Secondary same as primary", paintNeeds, [this](Ctx&, Feature&) {
+            for (int k = 0; k < 3; ++k) {
+                vm_.rgb[k + 3] = vm_.rgb[k];
+                if (Feature* f = Find(ids[k + 3])) f->i = vm_.rgb[k];
+            }
+            VmPaint(false, true, true);
+        });
+        Action(C::Tuning, "veh.vmrestore", "Restore original paint", paintNeeds, [this](Ctx&, Feature&) {
+            const Ref v = VmVehicle();
+            if (!Valid(v)) return;
+            if (!Same(vm_.original.v, v)) { Notify("Chiev hasn't painted this vehicle"); return; }
+            for (int i = 0; i < 4; ++i) {
+                if (!vm_.original.known[i]) continue;
+                const std::int64_t cur = VmReadSlot(v, kVmPaintSlots[i]);
+                if (cur == std::int64_t(vm_.original.items[i])) continue;
+                if (cur > 0) VmRemove(v, static_cast<std::uint32_t>(cur));
+                if (vm_.original.items[i]) VmFit(v, vm_.original.items[i]);
+            }
+            Notify("Original paint back on");
+        });
+        Action(C::Tuning, "veh.vmcatalog", "Paint catalog", {}, [this](Ctx&, Feature&) {
+            const std::size_t n = vmods::Paints(VmLog()).size();
+            Notify(n ? std::to_string(n) + " paints" : std::string("Paint catalog: not readable"));
+        });
+        const std::vector<const char*> nitroNeeds = {"_GET_VEHICLE_CUSTOMIZATION_VALUE_BY_KEY", "_0xF8D9720AB9633C40", "_0xBAF45734DD937C4E",
+                                                     "_0xCAC43A3DF62352DD", "_0x6A3A984C13B3B0E7"};
+        Action(C::Tuning, "veh.vmnitrous", "Nitrous (fit / take off)", nitroNeeds, [this](Ctx&, Feature&) {
+            const Ref v = VmVehicle();
+            if (!Valid(v)) return;
+            const std::int64_t cur = VmReadSlot(v, kVmSlotBoost);
+            if (cur > 0) {
+                VmRemove(v, static_cast<std::uint32_t>(cur));
+                if (Same(vm_.nitroCar, v)) vm_.nitroFitted = false;  // yours now: Unlimited doesn't take it again
+                Notify("Nitrous off");
+            } else {
+                VmPut(v, kVmSlotBoost, kVmNitrousBasic, "nitrous");
+                if (Same(vm_.nitroCar, v)) vm_.nitroFitted = false;
+                Notify("Nitrous fitted (fire it while you accelerate: L3, or the horn key)");
+            }
+        });
+        Action(C::Tuning, "veh.vmnitrostate", "Nitrous now", {"_0xCAC43A3DF62352DD", "_0x6A3A984C13B3B0E7"},
+               [this](Ctx&, Feature&) { Notify(std::string("Nitrous: ") + VmNitrousState()); });
+        Toggle(C::Tuning, "veh.vmunlimited", "Unlimited nitrous", {"_0xCAC43A3DF62352DD", "SET_NEXT_DESIRED_MOVE_STATE", "_0x20040CD6E8318D64",
+               "_GET_VEHICLE_CUSTOMIZATION_VALUE_BY_KEY", "_0xF8D9720AB9633C40"}, Hold::None, [](Ctx&, Feature&) {}).guess = true;
+        Action(C::Tuning, "veh.vmrefill", "Refill nitrous", {"_0xCAC43A3DF62352DD", "SET_NEXT_DESIRED_MOVE_STATE"}, [this](Ctx&, Feature&) {
+            if (!ctx_.inVehicle || !A::DOES_ENTITY_EXIST(ctx_.veh)) { Notify("Get in a vehicle first"); return; }
+            if (!AU::_0xCAC43A3DF62352DD(ctx_.veh)) { Notify("This vehicle has no nitrous: fit it first"); return; }
+            A::SET_NEXT_DESIRED_MOVE_STATE(ctx_.veh, 1.0f);
+            Notify("Nitrous refilled");
+        }).guess = true;
+    }
     void StepRetry() {
         if (!retry_.active || ctx_.nowMs < retry_.next || !Valid(ctx_.ped)) return;
         if (retry_.ped) SpawnPed(ctx_, retry_.model);
@@ -8290,6 +8549,7 @@ private:
         AddKerosene0101();
         AddPorts();
         AddPorts2();
+        AddVehMods();
 
         Action(C::Misc, "skip.cutscene", "Skip cutscene", {"VI_SKIP_CUTSCENES", "VI_CUTSCENES_PLAYING"}, [this](Ctx&, Feature&) {
             const int n = shvi::invoke<std::int32_t>(shvi::sdk::EngineHash("VI_SKIP_CUTSCENES"));
@@ -8322,6 +8582,70 @@ private:
             .tick = [this](Ctx& c, Feature&) { StepFly(c); };
         // Super Jump (Kerosene 0.11.0, MIT; Gamen0ut's pull request #67): the game's own jump (Space, or the pad's jump
         // button) goes up to Jump height, keeping the run; no hurt and no ragdoll until a second after landing.
+        // Prone, worldsmith by worldsmithh (GPL-3.0-or-later; Zyder99's worldsmith-prone-firing, core/src/prone.rs):
+        // the game's own lie-down, crawl and get-up, asked with its stance call. F3 or the row below.
+        {
+            static const std::vector<const char*> kProneNeeds{"_0xD1E1C64DF6DEA04F", "_GET_PED_COMPONENT_2C_VALUE_14", "IS_PED_ON_FOOT",
+                                                              "IS_PED_DEAD_OR_DYING", "IS_PED_RAGDOLL", "IS_PED_SWIMMING", "IS_PED_FALLING"};
+            Toggle(C::Player, "player.prone", "Prone key (F3: lie down / get up)", kProneNeeds, Hold::None, [this](Ctx&, Feature& f) {
+                if (!f.on && prone_.phase != PronePhase::Up) proneWant_ = false;  // gets up
+                Notify(f.on ? "Prone: F3 lies down and gets up" : "Prone key: off");
+            });
+            Action(C::Player, "player.pronenow", "Lie down / get up", kProneNeeds, [this](Ctx&, Feature&) { ProneFlip(); });
+        }
+        // Stash: Kerosene's wallet (src/wallet.cpp, MIT), as LARP Trainer (Yoshi-233, GPL-3.0) sets it. vi_wallet.h.
+        ChoiceList(C::Player, "money.stashamount", "Stash amount", {},
+                   {"$1,000", "$10,000", "$100,000", "$1,000,000", "$10,000,000", "$100,000,000"}, [](Ctx&, Feature&) {})
+            .i = 2;
+        Action(C::Player, "money.stashset", "Set the stash to that amount", {"VI_MONEY_BUCKET_SET", "VI_MONEY_BALANCE"}, [this](Ctx&, Feature&) {
+            static constexpr std::int64_t kAmounts[] = {1000, 10000, 100000, 1000000, 10000000, 100000000};
+            const std::int64_t want = kAmounts[std::clamp(Find("money.stashamount")->i, 0, 5)];
+            const std::int32_t r = shvi::invoke<std::int32_t>(shvi::sdk::EngineHash("VI_MONEY_BUCKET_SET"), 2, want);
+            static const char* const kWhy[] = {"", "not available on this game build", "no player character right now",
+                                               "the inventory isn't ready yet", "you have no stash yet: the game makes it in the story",
+                                               "that amount can't be applied", "already full", "the game code faulted; off until you restart"};
+            if (r == 0) {
+                const std::int64_t now = shvi::invoke<std::int64_t>(shvi::sdk::EngineHash("VI_MONEY_BALANCE"), 2);
+                Notify("Stash: " + Dollars(now >= 0 ? now : want));
+            } else {
+                Notify(std::string("Stash not changed: ") + (r > 0 && r < 8 ? kWhy[r] : "the game refused"));
+            }
+        });
+        Action(C::Player, "money.balances", "Show wallet, bank and stash", {"VI_MONEY_BALANCE"}, [this](Ctx&, Feature&) {
+            std::int64_t v[4];
+            for (int i = 0; i < 4; ++i) v[i] = shvi::invoke<std::int64_t>(shvi::sdk::EngineHash("VI_MONEY_BALANCE"), i);
+            if (v[0] < 0) { Notify("Balances can't be read right now"); return; }
+            Notify("Wallet " + Dollars(v[0]) + ", bank " + Dollars(v[1]) + ", stash " + Dollars(v[2]) + ", total " + Dollars(v[3]));
+        });
+        // Animal controls (Kerosene 0.10.1 src/animals.cpp, ACDevkit and contributors, MIT): once you became an animal.
+        {
+            static const std::vector<const char*> kAnimalNeeds{
+                "GET_IS_ANIMAL", "TASK_COMBAT_ANIMAL_CHARGE_PED", "TASK_BARK", "TASK_COMBAT_ANIMAL_WARN", "TASK_FLY_TO_COORD", "TASK_JUMP",
+                "PLAY_PAIN", "APPLY_DAMAGE_TO_PED", "APPLY_FORCE_TO_ENTITY", "SET_ENTITY_VELOCITY", "GET_ENTITY_SPEED_VECTOR", "IS_ENTITY_IN_AIR",
+                "IS_PED_SWIMMING", "SET_BLOCKING_OF_NON_TEMPORARY_EVENTS", "CLEAR_PED_TASKS", "CLEAR_PED_TASKS_IMMEDIATELY",
+                "GET_GAMEPLAY_CAM_ROT", "IS_PED_JUMPING", "IS_PED_RAGDOLL", "IS_ENTITY_IN_WATER", "SET_ENTITY_HEADING", "GET_ENTITY_HEADING",
+                "IS_PED_DEAD_OR_DYING", "GET_ENTITY_COORDS", "DOES_ENTITY_EXIST"};
+            Toggle(C::Npcs, "anim.controls", "Animal controls", kAnimalNeeds, Hold::Frame, [this](Ctx& c, Feature& f) {
+                if (!f.on) { AnimalOff(c); Notify("Animal controls: off"); return; }
+                animAttack_ = animJump_ = animCall_ = animLand_ = animPadB_ = false;  // no press from before
+                Notify("Animal controls: on. Become an animal: R / pad B attack, Space / pad A jump (birds fly), E / pad X call");
+            }).tick = [this](Ctx& c, Feature&) { StepAnimal(c); };
+            auto animalAct = [this](const char* id, const char* label, int what) {
+                Action(C::Npcs, id, label, kAnimalNeeds, [this, what](Ctx& c, Feature&) {
+                    AnimalLook(c.ped);
+                    if (!an_.animal) { Notify("Become an animal first"); return; }
+                    if (!FeatureOn("anim.controls")) Set("anim.controls", true);
+                    if (what == 0) AnAttack(c);
+                    else if (what == 1) AnJump(c);
+                    else if (what == 2) AnCall(c);
+                    else AnTakeOff(c);
+                });
+            };
+            animalAct("anim.attack", "Animal: attack the one in front (R)", 0);
+            animalAct("anim.jump", "Animal: jump (Space)", 1);
+            animalAct("anim.call", "Animal: bark, growl or cry (E)", 2);
+            animalAct("anim.fly", "Bird: take off / land", 3);
+        }
         Toggle(C::Player, "player.superjump", "Super jump",
                {"IS_PED_JUMPING", "IS_PED_ON_FOOT", "IS_ENTITY_IN_AIR", "IS_PED_FALLING", "SET_ENTITY_VELOCITY",
                 "APPLY_FORCE_TO_ENTITY", "GET_ENTITY_SPEED_VECTOR", "GET_ENTITY_COORDS", "GET_ENTITY_FORWARD_VECTOR",
@@ -11249,6 +11573,28 @@ public:
         if (!menuOpen && !typing && ((qk && !quickKeyHeld_) || (qb && !quickPadHeld_))) quickOpen_ = true;
         quickKeyHeld_ = qk;
         quickPadHeld_ = qb;
+        // Animal controls (Kerosene 0.10, MIT): R / pad B attack, Space / pad A jump, E / pad X call, X lands. On the press.
+        {
+            const bool free = !menuOpen && !typing;
+            const bool r = free && keyDown && keyDown('R'), sp = free && keyDown && keyDown(0x20), e = free && keyDown && keyDown('E'),
+                       x = free && keyDown && keyDown('X');
+            const std::uint16_t down = static_cast<std::uint16_t>(pad & ~animPadPrev_);
+            animPadPrev_ = pad;
+            if (r && !animKeys_[0]) animAttack_ = true;
+            if (sp && !animKeys_[1]) animJump_ = true;
+            if (e && !animKeys_[2]) animCall_ = true;
+            if (x && !animKeys_[3]) animLand_ = true;
+            animKeys_[0] = r; animKeys_[1] = sp; animKeys_[2] = e; animKeys_[3] = x;
+            // Prone (worldsmith by worldsmithh): F3 lies down or gets up, unless F3 is the second menu key.
+            const bool f3 = free && keyDown && settings.menuKey != 0x72 && keyDown(0x72);
+            if (f3 && !proneKeyHeld_ && FeatureOn("player.prone")) ProneFlip();
+            proneKeyHeld_ = f3;
+            if (free) {
+                if (down & 0x2000) animPadB_ = true;
+                if (down & 0x1000) animJump_ = true;
+                if (down & 0x4000) animCall_ = true;
+            }
+        }
     }
     // The quick menu's key was pressed: the plugin opens the menu on this page (once).
     bool TakeQuickOpen() { const bool q = quickOpen_; quickOpen_ = false; return q; }
@@ -11261,6 +11607,311 @@ private:
         bool keyHeld = false, padHeld = false;
     };
     bool quickOpen_ = false, quickKeyHeld_ = false, quickPadHeld_ = false;
+    // ---- Animal controls, ported from Kerosene 0.10.1 src/animals.cpp (ACDevkit and contributors, MIT; see NOTICE).
+    // As an animal the game gives you its movement only: attack (a pounce, then the animal's own bite clip and the hit),
+    // jump (or a hop), call (bark / warn / cry), held still (its own reactions blocked), and birds fly toward the camera.
+    bool animKeys_[4] = {};
+    std::uint16_t animPadPrev_ = 0;
+    bool animAttack_ = false, animJump_ = false, animCall_ = false, animLand_ = false, animPadB_ = false;
+    struct Animal {
+        Ref ped{};
+        ModelKey model = 0;
+        bool animal = false, bird = false, water = false, dog = false;
+        int size = 1;
+        std::string name, label;
+        std::uint32_t nextLook = 0;
+        Ref target{};
+        std::uint32_t attackUntil = 0, attackFrom = 0, pounceUntil = 0;
+        bool hit = false;
+        int pounceFrames = 0;
+        float pounceSpeed = 0;
+        Vec3 biteAt{};
+        std::uint32_t callUntil = 0;
+        Vec3 callAt{};
+        std::uint32_t lastInput = 0, stageAt = 0, nextBlock = 0;
+        int stage = 0, driftLogged = 0;
+        Ref blocked{};
+        std::uint32_t jumpCheck = 0;
+        int hopFrames = 0;
+        bool hopLogged = false;
+        bool flying = false, landing = false;
+        std::uint32_t nextFly = 0, flyFrom = 0;
+        bool told = false;
+    };
+    Animal an_{};
+    static bool Has(const std::string& s, const char* w) { return s.find(w) != std::string::npos; }
+    static std::uint32_t Joaat(const char* t) {  // Jenkins one-at-a-time, lower case (the game's names)
+        std::uint32_t h = 0;
+        for (; *t; ++t) {
+            h += static_cast<std::uint8_t>(*t >= 'A' && *t <= 'Z' ? *t + 32 : *t);
+            h += h << 10;
+            h ^= h >> 6;
+        }
+        h += h << 3;
+        h ^= h >> 11;
+        h += h << 15;
+        return h;
+    }
+    void AnimalLook(const Ref& me) {
+        const ModelKey m = ModelOf(me);
+        if (Same(me, an_.ped) && m == an_.model) return;
+        Animal fresh{};
+        fresh.ped = me;
+        fresh.model = m;
+        fresh.blocked = an_.blocked;
+        an_ = fresh;
+        for (const auto& pm : kPedModels)
+            if (pm.key == m) { an_.name = pm.model; an_.label = pm.name; break; }
+        const std::string& n = an_.name;
+        an_.animal = (exists_("GET_IS_ANIMAL") && A::GET_IS_ANIMAL(me)) || n.rfind("cr", 0) == 0 || n.rfind("a_c_", 0) == 0;
+        an_.bird = an_.animal && ((exists_("_GET_IS_BIRD") && A::_GET_IS_BIRD(me)) || n.rfind("crb_", 0) == 0 || Has(n, "parrot") ||
+                                  Has(n, "goose") || Has(n, "_bat_") || Has(n, "fly_blow"));
+        if (Has(n, "chicken") || Has(n, "dodo") || Has(n, "peafowl") || Has(n, "turkey")) an_.bird = false;  // they don't fly
+        an_.water = an_.animal && (n.rfind("crf_", 0) == 0 || Has(n, "whale") || Has(n, "dolphin") || Has(n, "manatee"));
+        an_.dog = Has(n, "_dog_");
+        static const char* const kLarge[] = {"bear", "panther", "tiger", "alligator", "crocodile", "caiman", "shark", "boar", "cattle",
+                                             "horse", "whale", "manatee", "dolphin", "bobcat"};
+        static const char* const kSmall[] = {"rat", "mouse", "squirrel", "frog", "toad", "crab", "crawfish", "lobster", "fly_", "tarantula",
+                                             "chihuahua", "maltese", "yorkshire", "rabbit", "finch", "sparrow", "chickadee", "robin"};
+        for (const char* w : kLarge) if (Has(n, w)) an_.size = 2;
+        for (const char* w : kSmall) if (Has(n, w)) an_.size = 0;
+        if (an_.animal) {
+            char b[200];
+            std::snprintf(b, sizeof(b), "animal: became %s (bird %d, water %d, size %d)", n.c_str(), an_.bird, an_.water, an_.size);
+            Log(b);
+        }
+    }
+    float AnReach() const { return an_.size == 2 ? 3.2f : an_.size == 1 ? 2.4f : 1.4f; }
+    float AnPounce() const { return AnReach() + (an_.size == 2 ? 4.0f : an_.size == 1 ? 3.5f : 1.6f); }
+    int AnDamage() const { return an_.size == 2 ? 90 : an_.size == 1 ? 45 : 10; }
+    static float HeadingTo(const Vec3& a, const Vec3& b) { return std::atan2(-(b.x - a.x), b.y - a.y); }  // radians, GTA VI's unit
+    static float Flat(const Vec3& a, const Vec3& b) { return std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)); }
+    std::uint32_t AnWeapon() const {
+        const std::string& n = an_.name;
+        if (Has(n, "alligator") || Has(n, "crocodile") || Has(n, "caiman")) return Joaat("weapon_alligator");
+        if (Has(n, "bear")) return Joaat("weapon_bear");
+        if (Has(n, "panther") || Has(n, "bobcat") || Has(n, "tiger")) return Joaat("weapon_cougar");
+        if (Has(n, "horse")) return Joaat("weapon_horse");
+        if (Has(n, "shark")) return Joaat("weapon_shark");
+        if (Has(n, "snake")) return Joaat("weapon_snake");
+        return Joaat("weapon_animal");
+    }
+    // The ped to attack or call at: in front within `reach`, else the nearest within half of it.
+    Ref AnTarget(const Ctx& c, float reach) {
+        const Vec3 at = A::GET_ENTITY_COORDS(c.ped, true);
+        const float h = A::GET_ENTITY_HEADING(c.ped);  // radians
+        const float fx = -std::sin(h), fy = std::cos(h);
+        Ref best{};
+        float bestScore = 1e9f;
+        for (const Ref& p : Nearby(c, SHVI_ENTITY_PED, reach, true)) {
+            if (A::IS_PED_DEAD_OR_DYING(p, true)) continue;
+            const Vec3 o = A::GET_ENTITY_COORDS(p, true);
+            const float dx = o.x - at.x, dy = o.y - at.y, d = std::sqrt(dx * dx + dy * dy + (o.z - at.z) * (o.z - at.z));
+            if (d > reach) continue;
+            const float facing = d > 0.01f ? (dx * fx + dy * fy) / std::sqrt(dx * dx + dy * dy + 1e-6f) : 1.0f;
+            if (facing < 0.2f && d > reach * 0.5f) continue;
+            const float score = d * (facing > 0.5f ? 1.0f : 2.0f);
+            if (score < bestScore) { bestScore = score; best = p; }
+        }
+        return best;
+    }
+    void AnHit(const Ctx& c) {
+        if (an_.hit || !Valid(an_.target) || !A::DOES_ENTITY_EXIST(an_.target)) return;
+        const Vec3 a = A::GET_ENTITY_COORDS(c.ped, true), b = A::GET_ENTITY_COORDS(an_.target, true);
+        if (std::sqrt(Dist2(a, b)) > AnReach()) return;
+        an_.hit = true;
+        A::APPLY_DAMAGE_TO_PED(an_.target, AnDamage(), 0, c.ped, false, AnWeapon());
+        A::PLAY_PAIN(an_.target, 1, 0.0f, false, false);
+        const float l = std::max(0.1f, Flat(a, b)), f = an_.size == 2 ? 40.0f : an_.size == 1 ? 18.0f : 4.0f;  // knocked back
+        A::APPLY_FORCE_TO_ENTITY(an_.target, 1, V((b.x - a.x) / l * f, (b.y - a.y) / l * f, f * 0.25f), V(0, 0, 0), 0, false, true, true, false, true);
+        Log("animal: " + an_.name + " hit for " + std::to_string(AnDamage()));
+    }
+    void AnBite(const Ctx& c) {
+        an_.pounceUntil = 0;
+        an_.pounceFrames = 0;
+        an_.biteAt = A::GET_ENTITY_COORDS(c.ped, true);
+        an_.attackFrom = c.nowMs;
+        an_.attackUntil = c.nowMs + 700;
+        A::SET_ENTITY_HEADING(c.ped, HeadingTo(an_.biteAt, A::GET_ENTITY_COORDS(an_.target, true)));
+        A::TASK_COMBAT_ANIMAL_CHARGE_PED(c.ped, an_.target, 0, true);
+        AnHit(c);
+    }
+    void AnAttack(const Ctx& c) {
+        if (an_.flying || an_.attackUntil || an_.pounceUntil) return;
+        if (an_.callUntil) { an_.callUntil = 0; A::CLEAR_PED_TASKS(c.ped, false, false); }
+        const Ref t = AnTarget(c, AnPounce());
+        if (!Valid(t)) { A::PLAY_PAIN(c.ped, 2, 0.0f, false, false); return; }  // a snap at the air
+        an_.target = t;
+        an_.hit = false;
+        const Vec3 at = A::GET_ENTITY_COORDS(c.ped, true), to = A::GET_ENTITY_COORDS(t, true);
+        const float d = Flat(at, to);
+        if (d <= AnReach()) { AnBite(c); return; }
+        // a pounce: up 3 m/s (about 0.6 s in the air) and across fast enough to land just short of the ped
+        A::SET_ENTITY_HEADING(c.ped, HeadingTo(at, to));
+        an_.pounceSpeed = std::clamp((d - AnReach() * 0.6f) / 0.6f, 3.0f, 13.0f);
+        an_.pounceFrames = 3;
+        an_.attackFrom = c.nowMs;
+        an_.pounceUntil = c.nowMs + 850;
+    }
+    void AnTakeOff(const Ctx& c) {
+        if (!an_.bird) { Notify("Only birds fly"); return; }
+        if (an_.flying) { an_.landing = true; an_.nextFly = 0; return; }  // in the air: land
+        an_.flying = true;
+        an_.landing = false;
+        an_.flyFrom = c.nowMs;
+        an_.nextFly = 0;
+        const Vec3 at = A::GET_ENTITY_COORDS(c.ped, true);
+        const float h = A::GET_ENTITY_HEADING(c.ped);
+        A::TASK_FLY_TO_COORD(c.ped, 2.0f, V(at.x - std::sin(h) * 8.0f, at.y + std::cos(h) * 8.0f, at.z + 12.0f), false, false);
+        Log("animal: " + an_.name + " takes off");
+    }
+    void AnJump(const Ctx& c) {
+        if (an_.flying) return;
+        if (an_.bird) { AnTakeOff(c); return; }
+        if (A::IS_ENTITY_IN_AIR(c.ped) || A::IS_PED_SWIMMING(c.ped)) return;
+        A::TASK_JUMP(c.ped, true);
+        an_.jumpCheck = c.nowMs + 200;
+    }
+    void AnCall(const Ctx& c) {
+        if (an_.attackUntil || an_.pounceUntil) return;
+        const Ref t = AnTarget(c, 25.0f);
+        an_.callAt = A::GET_ENTITY_COORDS(c.ped, true);
+        if (an_.dog) { A::TASK_BARK(c.ped, Valid(t) ? t : c.ped, false); an_.callUntil = c.nowMs + 1200; }
+        else if (Valid(t)) { A::TASK_COMBAT_ANIMAL_WARN(c.ped, t, 1500); an_.callUntil = c.nowMs + 1600; }
+        else A::PLAY_PAIN(c.ped, 1, 0.0f, false, false);
+    }
+    float GroundBelow(const Vec3& p) {
+        float gz = p.z - 30.0f;
+        if (float z; GroundZ(p.x, p.y, p.z + 2.0f, &z)) gz = z;
+        return gz;
+    }
+    void AnFlyStep(const Ctx& c) {
+        if (c.nowMs < an_.nextFly) return;
+        an_.nextFly = c.nowMs + 300;
+        const float fwd = std::clamp(noclipIn_.fwd, -1.0f, 1.0f), up = std::clamp(noclipIn_.up, -1.0f, 1.0f);
+        const bool fast = noclipIn_.mult > 1.5f;
+        const Vec3 at = A::GET_ENTITY_COORDS(c.ped, true);
+        const Vec3 cam = A::GET_GAMEPLAY_CAM_ROT(2);
+        const float yaw = cam.z * 0.0174532925f, pitch = cam.x * 0.0174532925f;
+        if (an_.landing) {
+            const float gz = GroundBelow(at);
+            if (!A::IS_ENTITY_IN_AIR(c.ped) || at.z - gz < 0.8f || c.nowMs - an_.flyFrom > 8000) {
+                an_.flying = an_.landing = false;
+                A::CLEAR_PED_TASKS(c.ped, false, false);
+                return;
+            }
+            A::TASK_FLY_TO_COORD(c.ped, 1.0f, V(at.x - std::sin(yaw) * 4.0f, at.y + std::cos(yaw) * 4.0f, gz), true, false);
+            return;
+        }
+        const float ahead = fwd > 0.05f ? 30.0f * fwd : 3.0f;  // no stick: hold position, a little ahead
+        Vec3 to = V(at.x - std::sin(yaw) * std::cos(pitch) * ahead, at.y + std::cos(yaw) * std::cos(pitch) * ahead,
+                    at.z + (fwd > 0.05f ? std::sin(pitch) * ahead : 0.0f) + up * 10.0f);
+        const float gz = GroundBelow(to);
+        if (to.z < gz + 2.0f) to.z = gz + 2.0f;  // never into the ground while flying
+        A::TASK_FLY_TO_COORD(c.ped, fast ? 3.0f : 2.0f, to, false, false);
+        if (c.nowMs - an_.flyFrom > 1200 && c.nowMs - an_.flyFrom < 1600 && !A::IS_ENTITY_IN_AIR(c.ped)) {
+            Log("animal: " + an_.name + " didn't take off (TASK_FLY_TO_COORD ignored)");
+            Notify("The game won't fly this bird: No-clip moves it through the air instead");
+            an_.flying = false;
+            A::CLEAR_PED_TASKS(c.ped, false, false);
+        }
+    }
+    // Every frame while Animal controls is on.
+    void StepAnimal(Ctx& c) {
+        const bool att0 = animAttack_ || (animPadB_ && !an_.flying), land0 = animLand_ || (animPadB_ && an_.flying);
+        const bool jmp0 = animJump_, snd0 = animCall_;
+        animAttack_ = animJump_ = animCall_ = animLand_ = animPadB_ = false;
+        if (!Valid(c.ped) || c.inVehicle) return;
+        if (c.nowMs >= an_.nextLook || !Same(c.ped, an_.ped)) {
+            an_.nextLook = c.nowMs + 500;
+            AnimalLook(c.ped);
+        }
+        if (!an_.animal) {
+            if (Valid(an_.blocked) && Same(an_.blocked, c.ped)) A::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(c.ped, false);  // a human model now
+            an_.blocked = Ref{};
+            return;
+        }
+        if (!an_.told) {
+            an_.told = true;
+            if (an_.water && !A::IS_ENTITY_IN_WATER(c.ped)) Notify(an_.label + " lives in the water: become it in the water, or teleport it to the sea");
+            else Notify(an_.bird ? "Animal controls: R attack, Space take off / land, E call. Pad: B, A, X. In the air: W forward, Space / Ctrl up and down"
+                                 : "Animal controls: R attack, Space jump, E call. Pad: B attack, A jump, X call");
+        }
+        const bool input = std::fabs(noclipIn_.fwd) > 0.1f || std::fabs(noclipIn_.side) > 0.1f;
+        const bool busy = an_.attackUntil || an_.pounceUntil || an_.callUntil || an_.hopFrames > 0 || an_.jumpCheck || an_.flying;
+        if (input || busy) an_.lastInput = c.nowMs;
+        if (c.nowMs >= an_.nextBlock) {  // its own reactions (fleeing a shot, a car) don't move it, as for any player
+            an_.nextBlock = c.nowMs + 1000;
+            A::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(c.ped, true);
+            an_.blocked = c.ped;
+        }
+        if (land0 && an_.flying) AnTakeOff(c);
+        if (att0) AnAttack(c);
+        if (jmp0 && !an_.flying && !an_.pounceUntil && !an_.attackUntil) AnJump(c);
+        if (snd0) AnCall(c);
+        const Vec3 at = A::GET_ENTITY_COORDS(c.ped, true);
+        if (an_.pounceUntil) {  // three frames to leave the ground toward the ped, then the bite when it's in reach
+            if (!Valid(an_.target) || !A::DOES_ENTITY_EXIST(an_.target)) {
+                an_.pounceUntil = 0;
+                an_.pounceFrames = 0;
+            } else if (an_.pounceFrames > 0) {
+                const bool first = an_.pounceFrames == 3;
+                --an_.pounceFrames;
+                const float h = HeadingTo(at, A::GET_ENTITY_COORDS(an_.target, true));
+                const Vec3 v = SpeedVector(c.ped);
+                A::SET_ENTITY_HEADING(c.ped, h);
+                A::SET_ENTITY_VELOCITY(c.ped, V(-std::sin(h) * an_.pounceSpeed, std::cos(h) * an_.pounceSpeed, first || v.z < 0.5f ? 3.0f : v.z));
+            } else {
+                const float d = Flat(at, A::GET_ENTITY_COORDS(an_.target, true));
+                if (d <= AnReach() || (c.nowMs >= an_.pounceUntil && d <= AnReach() + 0.8f)) AnBite(c);
+                else if (c.nowMs >= an_.pounceUntil) an_.pounceUntil = 0;
+            }
+        }
+        if (an_.attackUntil) {  // the bite: the game's attack task only for its clip; ended when done, you move, or it chases
+            AnHit(c);
+            const float moved = Flat(at, an_.biteAt);
+            if (c.nowMs >= an_.attackUntil || !A::DOES_ENTITY_EXIST(an_.target) || (input && c.nowMs - an_.attackFrom > 150) || moved > 1.2f) {
+                an_.attackUntil = 0;
+                A::CLEAR_PED_TASKS(c.ped, false, false);
+            }
+        }
+        if (an_.callUntil && (c.nowMs >= an_.callUntil || input || Flat(at, an_.callAt) > 0.8f)) {
+            an_.callUntil = 0;
+            A::CLEAR_PED_TASKS(c.ped, false, false);
+        }
+        // held still: moving on the ground with no key or stick held (and nothing of ours running) for 0.6 s
+        const Vec3 sv = SpeedVector(c.ped);
+        const float sp = std::sqrt(sv.x * sv.x + sv.y * sv.y);
+        if (input || sp < 0.6f) {
+            an_.stage = 0;
+        } else if (!busy && c.nowMs - an_.lastInput > 600 && sp > 1.0f && !A::IS_ENTITY_IN_AIR(c.ped) && !A::IS_PED_RAGDOLL(c.ped) &&
+                   !A::IS_PED_JUMPING(c.ped)) {
+            if (an_.stage == 0) {
+                A::CLEAR_PED_TASKS(c.ped, false, false);
+                an_.stage = 1;
+                an_.stageAt = c.nowMs;
+            } else if (c.nowMs - an_.stageAt > 600 && !(an_.water && A::IS_PED_SWIMMING(c.ped))) {
+                A::CLEAR_PED_TASKS_IMMEDIATELY(c.ped, false, false);
+                an_.stage = 2;
+                an_.stageAt = c.nowMs;
+            }
+        }
+        if (an_.jumpCheck && c.nowMs >= an_.jumpCheck) {  // a jump the game didn't do: a hop
+            an_.jumpCheck = 0;
+            if (!A::IS_ENTITY_IN_AIR(c.ped) && !A::IS_PED_JUMPING(c.ped)) an_.hopFrames = 3;
+        }
+        if (an_.hopFrames > 0) {
+            --an_.hopFrames;
+            const float upV = an_.size == 2 ? 4.5f : an_.size == 1 ? 5.0f : 3.5f;
+            A::SET_ENTITY_VELOCITY(c.ped, V(sv.x * 1.1f, sv.y * 1.1f, upV));
+        }
+        if (an_.flying) AnFlyStep(c);
+    }
+    void AnimalOff(Ctx& c) {
+        if (Valid(an_.blocked) && Valid(c.ped) && Same(an_.blocked, c.ped)) A::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(c.ped, false);
+        an_ = Animal{};
+    }
+#include "trainer_prone.inc"
     std::list<FavOption> favOptions_;  // a list: the Hotkeys page points at each one's key and pad
     std::list<FavOption> favGrave_;    // removed ones stay alive (the menu may still point at them until it refills)
     shvi::ui::Page* favKeysPage_ = nullptr;
@@ -11415,6 +12066,31 @@ private:
                 if (!head) { page.Section(CategoryName(static_cast<Category>(c))); head = true; }
                 const std::string id = f.id;
                 page.Button(f.label, [this, id] { AddFavOption(id); }).Hint("Enter: add to Favourites, with a key.");
+            }
+        }
+    }
+    // Search every option: each usable option under its category, working the same as on its own page. Palmline's
+    // ranking (name first, then section, synonyms), and its English words too when the menu is in another language.
+    void FillSearchAll(shvi::ui::Page& page) {
+        page.RankedSearch();
+        for (int c = 0; c < static_cast<int>(Category::Count); ++c) {
+            bool head = false;
+            for (auto& f : features_) {
+                if (static_cast<int>(f.cat) != c || !f.available || f.hidden || !Usable(f) || !ShownInMenu(f)) continue;
+                if (f.id == "weapon.search" || f.id == "weapon.pick" || f.id == "player.becomeas") continue;  // own pages
+                if (!head) { page.Section(CategoryName(static_cast<Category>(c))); head = true; }
+                Feature* fp = &f;
+                switch (f.kind) {
+                    case Kind::Action: page.Button(f.label, [this, fp] { NoteRecent(fp->id); Activate(*fp); }); break;
+                    case Kind::Toggle: page.Toggle(f.label, &f.on, [this, fp] { NoteRecent(fp->id); Activate(*fp); }); break;
+                    case Kind::Int: page.Int(f.label, &f.i, f.imin, f.imax, f.istep, [this, fp] { Activate(*fp); }); break;
+                    case Kind::Float: page.Float(f.label, &f.f, f.fmin, f.fmax, f.fstep, 2, [this, fp] { Activate(*fp); }); break;
+                    case Kind::Choice: page.Choice(f.label, &f.i, f.options, [this, fp] { Activate(*fp); }); break;
+                }
+                page.Words(f.label + " " + CategoryName(static_cast<Category>(c)));
+                std::string tag = Tag(f);
+                if (!tag.empty()) page.Tag(tag, TagColor(f));
+                page.Hint(Hint(f));
             }
         }
     }

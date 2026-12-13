@@ -720,3 +720,34 @@ Police / service version|Version police / service|Versión policía / servicio|V
 Spawn it|Le faire apparaître|Generarlo|Gerar|生成|استدعِها
 Police and service version|Version police et service|Versión policía y servicio|Versão polícia e serviço|警用与公共服务版本|نسخة الشرطة والخدمة
 Factory versions|Versions d'usine|Versiones de fábrica|Versões de fábrica|出厂版本|نسخ المصنع
+Search every option|Chercher une option|Buscar cualquier opción|Buscar qualquer opção|搜索所有选项|ابحث في كل الخيارات
+Every option of the menu in one list: type a word, then use it right there.|Toutes les options du menu en une liste : tapez un mot, puis utilisez-la sur place.|Todas las opciones del menú en una lista: escribe una palabra y úsala ahí mismo.|Todas as opções do menu numa lista: digite uma palavra e use-a ali mesmo.|菜单的所有选项在一个列表中：输入一个词，然后直接使用。|كل خيارات القائمة في قائمة واحدة: اكتب كلمة ثم استخدمها مباشرة.
+Play as an animal|Jouer un animal|Jugar como animal|Jogar como animal|扮演动物|العب كحيوان
+Animal controls|Commandes d'animal|Controles de animal|Controles de animal|动物操控|التحكم بالحيوان
+Animal: attack the one in front (R)|Animal : attaquer celui devant (R)|Animal: atacar al de delante (R)|Animal: atacar quem está à frente (R)|动物：攻击前方目标 (R)|الحيوان: هاجم من أمامك (R)
+Animal: jump (Space)|Animal : sauter (Espace)|Animal: saltar (Espacio)|Animal: pular (Espaço)|动物：跳跃 (空格)|الحيوان: اقفز (مسافة)
+Animal: bark, growl or cry (E)|Animal : aboyer, grogner ou crier (E)|Animal: ladrar, gruñir o chillar (E)|Animal: latir, rosnar ou gritar (E)|动物：吠叫、低吼或嘶叫 (E)|الحيوان: انبح أو زمجر أو اصرخ (E)
+Bird: take off / land|Oiseau : décoller / atterrir|Pájaro: despegar / aterrizar|Pássaro: decolar / pousar|鸟：起飞 / 降落|طائر: أقلع / اهبط
+Only birds fly|Seuls les oiseaux volent|Solo los pájaros vuelan|Só os pássaros voam|只有鸟能飞|الطيور فقط تطير
+Become an animal first|Devenez d'abord un animal|Conviértete primero en un animal|Torne-se um animal primeiro|请先变成动物|تحول إلى حيوان أولاً
+Animal controls: off|Commandes d'animal : désactivées|Controles de animal: desactivados|Controles de animal: desligados|动物操控：关闭|التحكم بالحيوان: متوقف
+Animal controls: on. Become an animal: R / pad B attack, Space / pad A jump (birds fly), E / pad X call|Commandes d'animal : activées. Devenez un animal : R / manette B attaque, Espace / manette A saut (les oiseaux volent), E / manette X cri|Controles de animal: activados. Conviértete en un animal: R / mando B ataca, Espacio / mando A salta (los pájaros vuelan), E / mando X llama|Controles de animal: ligados. Torne-se um animal: R / controle B ataca, Espaço / controle A pula (pássaros voam), E / controle X chama|动物操控：开启。变成动物后：R / 手柄 B 攻击，空格 / 手柄 A 跳跃（鸟会飞），E / 手柄 X 叫声|التحكم بالحيوان: يعمل. تحول إلى حيوان: R / زر B للهجوم، مسافة / زر A للقفز (الطيور تطير)، E / زر X للنداء
+Animal controls: R attack, Space jump, E call. Pad: B attack, A jump, X call|Commandes d'animal : R attaque, Espace saut, E cri. Manette : B attaque, A saut, X cri|Controles de animal: R ataca, Espacio salta, E llama. Mando: B ataca, A salta, X llama|Controles de animal: R ataca, Espaço pula, E chama. Controle: B ataca, A pula, X chama|动物操控：R 攻击，空格 跳跃，E 叫声。手柄：B 攻击，A 跳跃，X 叫声|التحكم بالحيوان: R هجوم، مسافة قفز، E نداء. اليد: B هجوم، A قفز، X نداء
+Animal controls: R attack, Space take off / land, E call. Pad: B, A, X. In the air: W forward, Space / Ctrl up and down|Commandes d'animal : R attaque, Espace décoller / atterrir, E cri. Manette : B, A, X. En vol : W avancer, Espace / Ctrl monter et descendre|Controles de animal: R ataca, Espacio despega / aterriza, E llama. Mando: B, A, X. En el aire: W avanza, Espacio / Ctrl sube y baja|Controles de animal: R ataca, Espaço decola / pousa, E chama. Controle: B, A, X. No ar: W avança, Espaço / Ctrl sobe e desce|动物操控：R 攻击，空格 起飞 / 降落，E 叫声。手柄：B、A、X。空中：W 前进，空格 / Ctrl 上升和下降|التحكم بالحيوان: R هجوم، مسافة إقلاع / هبوط، E نداء. اليد: B، A، X. في الجو: W للأمام، مسافة / Ctrl صعود ونزول
+The game won't fly this bird: No-clip moves it through the air instead|Le jeu ne fait pas voler cet oiseau : le No-clip le déplace dans les airs à la place|El juego no hace volar a este pájaro: el No-clip lo mueve por el aire|O jogo não faz este pássaro voar: o No-clip o move pelo ar|游戏不让这只鸟飞：请改用穿墙模式在空中移动|اللعبة لا تجعل هذا الطائر يطير: استخدم وضع الاختراق لتحريكه في الجو
+Menu style|Style du menu|Estilo del menú|Estilo do menu|菜单样式|نمط القائمة
+How the menu looks: five different styles. Kept for the next sessions.|L'apparence du menu : cinq styles différents. Conservé pour les prochaines sessions.|Cómo se ve el menú: cinco estilos diferentes. Se guarda para las próximas sesiones.|A aparência do menu: cinco estilos diferentes. Mantido para as próximas sessões.|菜单的外观：五种不同样式。下次启动时保留。|شكل القائمة: خمسة أنماط مختلفة. يُحفظ للجلسات القادمة.
+Sidebar (experimental)|Barre latérale (expérimental)|Barra lateral (experimental)|Barra lateral (experimental)|侧边栏（实验）|شريط جانبي (تجريبي)
+Prone|Allongé|Cuerpo a tierra|Deitado|卧倒|الانبطاح
+Prone key (F3: lie down / get up)|Touche allongé (F3 : s'allonger / se relever)|Tecla cuerpo a tierra (F3: tumbarse / levantarse)|Tecla deitar (F3: deitar / levantar)|卧倒键（F3：卧倒 / 起身）|مفتاح الانبطاح (F3: انبطح / انهض)
+Lie down / get up|S'allonger / se relever|Tumbarse / levantarse|Deitar / levantar|卧倒 / 起身|انبطح / انهض
+Prone: F3 lies down and gets up|Allongé : F3 pour s'allonger et se relever|Cuerpo a tierra: F3 para tumbarse y levantarse|Deitado: F3 deita e levanta|卧倒：F3 卧倒和起身|الانبطاح: F3 للانبطاح والنهوض
+Prone key: off|Touche allongé : désactivée|Tecla cuerpo a tierra: desactivada|Tecla deitar: desligada|卧倒键：关闭|مفتاح الانبطاح: متوقف
+Prone: not possible right now|Allongé : impossible pour le moment|Cuerpo a tierra: no es posible ahora|Deitar: não é possível agora|卧倒：现在无法卧倒|الانبطاح: غير ممكن الآن
+Prone: the game did not allow it here|Allongé : le jeu ne l'a pas permis ici|Cuerpo a tierra: el juego no lo permitió aquí|Deitar: o jogo não permitiu aqui|卧倒：游戏不允许在这里卧倒|الانبطاح: اللعبة لم تسمح به هنا
+Prone ended by the game|Allongé arrêté par le jeu|El juego terminó el cuerpo a tierra|O jogo encerrou o deitado|游戏结束了卧倒|أنهت اللعبة الانبطاح
+Stash|Planque|Alijo|Esconderijo|藏钱处|المخبأ
+Stash amount|Montant de la planque|Cantidad del alijo|Valor do esconderijo|藏钱金额|مبلغ المخبأ
+Set the stash to that amount|Mettre la planque à ce montant|Poner el alijo en esa cantidad|Definir o esconderijo para esse valor|将藏钱设为该金额|اجعل المخبأ بهذا المبلغ
+Show wallet, bank and stash|Afficher portefeuille, banque et planque|Mostrar cartera, banco y alijo|Mostrar carteira, banco e esconderijo|显示钱包、银行和藏钱处|اعرض المحفظة والبنك والمخبأ
+Balances can't be read right now|Les soldes ne peuvent pas être lus pour le moment|No se pueden leer los saldos ahora|Os saldos não podem ser lidos agora|现在无法读取余额|لا يمكن قراءة الأرصدة الآن

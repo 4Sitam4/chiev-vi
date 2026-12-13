@@ -52,6 +52,7 @@
 #include "games/gta6/vi_vehicle_items.h"
 #include "games/gta6/vi_map_fog.h"
 #include "games/gta6/vi_kerosene.h"
+#include "games/gta6/vi_wallet.h"
 #include "games/gta6/vi_sky.h"
 #include "games/gta6/vi_rainbo.h"
 #include "games/gta6/vi_menyoo.h"
@@ -3521,6 +3522,11 @@ std::int32_t MetapedDress(std::uint64_t lo, std::uint64_t hi, std::uint64_t item
     return t_tickThread ? kero::metaped::Dress(lo, hi, reinterpret_cast<const std::uint32_t*>(items), n) : kero::kNotGameThread;
 }
 std::int32_t MapFogState() { return t_tickThread ? mapfog::StateBits() : mapfog::kNotGameThread; }
+// Kerosene's wallet (vi_wallet.h): wallet, bank and stash through the game's own inventory code. Plugin tick only.
+std::int32_t MoneyBucketSet(std::int32_t bucket, std::int64_t value) {
+    return t_tickThread ? gta6::kwallet::SetBucket(bucket, value) : gta6::kwallet::kNotGameThread;
+}
+std::int64_t MoneyBalance(std::int32_t which) { return t_tickThread ? gta6::kwallet::Balance(which) : gta6::kwallet::kNotGameThread; }
 
 // VI_PIN_OBJECT(pin) -> where the pinned object is now (0: none). The script runtime moves objects, so the address a
 // native returned goes stale; the strong handle the pin holds follows the object (Kerosene 0.9 spawn.cpp,
@@ -4387,6 +4393,10 @@ private:
             const int can = kero::Install(exe.image.begin, exe.image.size, entityResolve_);
             if (can & 1) engine_.Bind<std::int32_t(std::int32_t)>(EngineHash("VI_FIRST_PERSON"), &FirstPersonSet);
             if (can & 2) engine_.Bind<std::int32_t(float)>(EngineHash("VI_SNOW_LEVEL"), &SnowLevelSet);
+            if (gta6::kwallet::Install(exe.image.begin, exe.image.size)) {
+                engine_.Bind<std::int32_t(std::int32_t, std::int64_t)>(EngineHash("VI_MONEY_BUCKET_SET"), &MoneyBucketSet);
+                engine_.Bind<std::int64_t(std::int32_t)>(EngineHash("VI_MONEY_BALANCE"), &MoneyBalance);
+            }
             if (gta6::sky::Install(exe.image.begin, exe.image.size))
                 engine_.Bind<std::int32_t(std::int32_t, float, float, float)>(EngineHash("VI_SKY_COLOR"), &SkyColorSet);
             if (gta6::rainbo::Install(exe.image.begin, exe.image.size))

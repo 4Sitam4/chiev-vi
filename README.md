@@ -54,8 +54,9 @@
 | **Teleport** | Map waypoint, places, saved positions, coordinates, steps, no-clip. |
 | **Time and weather** | Hour and minute, presets, freeze clock, game speed up to x2, follow the PC clock; all 166 weather types, keep the weather, rain, snow, lightning and wind. |
 | **World** | Traffic and pedestrian density; no random police, trains or boats; clear area (mission people spared); nearby people and vehicles; explosions; sea level; night and thermal vision. The Misc page has the game's own first-person view. |
-| **Settings** | Language, menu size, keyboard handling, status line. |
-| **Beta test** | New options not confirmed in the game yet: police and service versions of cars, undress where you stand, become any person (and go back), 1,424 animations (on you, the nearest person or everyone nearby), spawn people, control the nearest person (freeze, hands up, attack you, launch), riot, freeze traffic, ghost mode, speedometer, undo teleport, save and load your weapons. |
+| **Search every option** | Every option of the menu in one list: type a word and use it right there. |
+| **Settings** | Language, menu size, menu style (five looks), keyboard handling, status line. |
+| **Beta test** | New options not confirmed in the game yet: police and service versions of cars, undress where you stand, become any person (and go back), animal controls (attack, jump, call, birds fly), 1,424 animations (on you, the nearest person or everyone nearby), spawn people, control the nearest person (freeze, hands up, attack you, launch), riot, freeze traffic, ghost mode, speedometer, undo teleport, save and load your weapons. |
 
 Each page has a small icon in the main menu. Options not yet confirmed in the game are marked **EXP** and may do nothing. Every option shows its
 result at the bottom left of the screen.
@@ -189,10 +190,13 @@ Pull requests are welcome: fixes, new options, translations. Read [CONTRIBUTING.
 - [Kerosene](https://github.com/ACDevkit/Kerosene) (MIT): becoming another person, the 1,424 animations, the car spawner,
   first person, snow, clothes in place, police car versions the full weather list; from 0.10.1: reveal map,
   focus, wanted lock, relationship, criminal profile, no key needed, fuel and play as nearest NPC; from 0.11.0: super jump,
-  grip, auto drive, remember menu values and key bindings with Ctrl, Shift or Alt.
+  grip, auto drive, remember menu values and key bindings with Ctrl, Shift or Alt; animal controls (attack, jump, call, birds fly); and Vehicle Mods: paint and nitrous
+  (the paint catalog from Marek-Codex's pull request #23, offsets from letilav0's VISE, MIT).
 - [WorldSmith Trainer VI](https://gitlab.com/WorldSmithVI/WorldSmithTrainerVI) (GPL-3.0-or-later): flying car, teleport gun, into the nearest train, the quick menu.
 - [larp-trainer](https://github.com/Yoshi-233/larp-trainer) by Yoshi-233 (GPL-3.0): hunger and fatigue, gym sets, clear police attention, stamina lock.
-- [Palmline](https://github.com/Raxu14/palmline) by Raxu14 (GPL-3.0): the Drive, Chaos and Calm presets.
+- [Palmline](https://github.com/Raxu14/palmline) by Raxu14 (GPL-3.0): the Drive, Chaos and Calm presets, and the search behind Search every option.
+- **worldsmith by worldsmithh** ([worldsmith-prone-firing](https://github.com/Zyder99/worldsmith-prone-firing), Zyder99's edition, GPL-3.0-or-later): Prone (F3).
+- Kerosene's wallet (with KillianG's gta6-mod-sdk and letilav0's VISE, MIT): the stash, as larp-trainer sets it.
 - [lightbar](https://github.com/keiranross/lightbar) by keiranross (GPL-3.0): the siren in stages.
 - [ViceNativeELS](https://github.com/paulohenriquekavasouza/ViceNativeELS) by paulohenriquekavasouza (MIT): emergency lights, siren and light patterns.
 - [Open All Interiors](https://github.com/AvixWinner/open-all-interiors) by AvixWinner (GPL-3.0): interiors teleport, open story places and doors, weapons indoors.
